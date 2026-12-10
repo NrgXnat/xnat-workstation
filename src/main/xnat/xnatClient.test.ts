@@ -139,6 +139,24 @@ describe('XnatClient', () => {
     await expect(client2.authenticatedFetch('/data/projects')).rejects.toThrow('XNAT API error: 500 server issue');
   });
 
+  it('getScanVersionToken fetches a file only on its own server: an absolute uri elsewhere is never sent credentials', async () => {
+    const client = new XnatClient('https://xnat.example/xnat');
+    await client.setAuthFromBrowserLogin({ jsessionId: 'J1', username: 'dan', serverCookies: [], csrfToken: null });
+    const files = vi.spyOn(client, 'getScanFiles');
+
+    for (const uri of ['http://elsewhere.example/f.dcm', 'https://xnat.example/other/f.dcm', 'https://xnat.example.evil/xnat/f.dcm']) {
+      files.mockResolvedValueOnce([{ uri }] as never);
+      mocks.fetch.mockClear();
+      await expect(client.getScanVersionToken('E1', '3001')).resolves.toBeNull();
+      expect(mocks.fetch).not.toHaveBeenCalled();
+    }
+
+    files.mockResolvedValueOnce([{ uri: 'https://xnat.example/xnat/data/experiments/E1/scans/3001/f.dcm' }] as never);
+    mocks.fetch.mockResolvedValueOnce(new Response('x', { status: 200, headers: { etag: '"v1"' } }));
+    await expect(client.getScanVersionToken('E1', '3001')).resolves.toBe('etag:"v1"');
+    expect(String(mocks.fetch.mock.calls[0][0])).toBe('https://xnat.example/xnat/data/experiments/E1/scans/3001/f.dcm');
+  });
+
   it('rawRequest (extensions): HTTP errors are returned, not thrown; CSRF as for any request; auth still enforced', async () => {
     const client = new XnatClient('https://xnat.example');
     await expect(client.rawRequest('/data/projects')).rejects.toBeInstanceOf(XnatAuthError);
