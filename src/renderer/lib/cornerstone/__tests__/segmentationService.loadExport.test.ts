@@ -658,6 +658,21 @@ describe('segmentationService load/export integration (mocked cornerstone)', () 
     segmentationService.removeSegmentation(contourSegId);
   });
 
+  it('numbers default container names per type — a Structure after a Segmentation is "Structure 1"', async () => {
+    // One shared counter used to number every kind, so the first Structure created after a
+    // Segmentation was called "Structure 2" (and an imported SEG consumed a number too).
+    const labelOf = (id: string) =>
+      useSegmentationStore.getState().segmentations.find((s) => s.segmentationId === id)?.label;
+    const segId = await segmentationService.createStackSegmentation(['src-1', 'src-2'], undefined, true);
+    expect(labelOf(segId)).toBe('Segmentation 1');
+    const rtId = await segmentationService.createContourSegmentation(['src-1', 'src-2'], undefined, true);
+    expect(labelOf(rtId)).toBe('Structure 1');
+    const seg2 = await segmentationService.createStackSegmentation(['src-1', 'src-2'], undefined, true);
+    expect(labelOf(seg2)).toBe('Segmentation 2');
+    const rt2 = await segmentationService.createContourSegmentation(['src-1', 'src-2'], undefined, true);
+    expect(labelOf(rt2)).toBe('Structure 2');
+  });
+
   it('handles undo/redo/manual-save/load counters and viewport detach flow without throwing', async () => {
     const segId = await segmentationService.createStackSegmentation(['src-1', 'src-2'], 'Detach Test', true);
     await segmentationService.addToViewport('panel_0', segId);

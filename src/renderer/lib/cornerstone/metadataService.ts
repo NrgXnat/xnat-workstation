@@ -103,6 +103,28 @@ export const metadataService = {
   },
 
   /**
+   * The overlay's per-slice location: the Slice Location (0020,1041) of the source
+   * image on screen when there is one (a stack, or a volume in its acquisition
+   * plane — the value the DICOM Tags panel shows), else a reformatted plane's
+   * patient-space position in mm (from `viewportService.readViewportState`), else
+   * ''. Never another image's tag.
+   */
+  getSliceLocation(sliceImageId: string | null, slicePositionMm: number | null): string {
+    if (sliceImageId) {
+      try {
+        return toStr(metaData.get('imagePlaneModule', sliceImageId)?.sliceLocation);
+      } catch {
+        return '';
+      }
+    }
+    if (slicePositionMm != null && Number.isFinite(slicePositionMm)) {
+      // Round to 0.01 mm first so float noise (12.000000001) reads as "12".
+      return toStr(Math.round(slicePositionMm * 100) / 100 || 0);
+    }
+    return '';
+  },
+
+  /**
    * Extract overlay metadata for a given imageId.
    * Returns empty strings/zeros for any missing fields.
    */

@@ -3,6 +3,7 @@ import type { HotkeyMap } from '@shared/types/hotkeys';
 import { dispatchKey, makeDivTarget, makeInputTarget } from '../../../test/hotkeys/keyboard';
 import { HOTKEY_ACTIONS, TEST_HOTKEY_MAP } from '../../../test/hotkeys/hotkeyFixtures';
 import { useProbeStore } from '../../../stores/probeStore';
+import { useUnifiedLayoutStore } from '../../../stores/unifiedLayoutStore';
 
 const viewerState = {
   mprActive: false,
@@ -27,6 +28,7 @@ const viewerState = {
   toggleCine: vi.fn(),
   setActiveViewport: vi.fn(),
   applyWLPreset: vi.fn(),
+  panelImageIdsMap: {} as Record<string, string[]>,
   _requestImageIndex: vi.fn((panelId: string, index: number) => {
     const panel = viewerState.viewports[panelId];
     if (panel) panel.requestedImageIndex = index;
@@ -65,6 +67,9 @@ const segmentationServiceMock = {
   deleteSelectedContourComponents: vi.fn(),
 };
 
+// The modality of the active viewport's scan (W/L presets follow it, as the toolbar does).
+const activeModalityMock = { modalityOfPanel: vi.fn((): string | undefined => undefined) };
+
 let hotkeyService: (typeof import('../hotkeyService'))['hotkeyService'];
 
 beforeAll(async () => {
@@ -81,6 +86,7 @@ beforeAll(async () => {
   vi.doMock('../../cornerstone/viewportService', () => ({ viewportService: viewportServiceMock }));
   vi.doMock('../../cornerstone/segmentationService', () => ({ segmentationService: segmentationServiceMock }));
   vi.doMock('../../cornerstone/unifiedToolService', () => ({ unifiedToolService: unifiedToolServiceMock }));
+  vi.doMock('../../cornerstone/activeModality', () => activeModalityMock);
 
   ({ hotkeyService } = await import('../hotkeyService'));
   // The dynamic import pulls the Cornerstone service graph; 10s is not enough headroom
@@ -91,6 +97,7 @@ function resetState(): void {
   viewerState.mprActive = false;
   viewerState.activeViewportId = 'panel_0';
   viewerState.layoutConfig = { rows: 2, cols: 2, panelCount: 4 };
+  useUnifiedLayoutStore.getState().setGrid(2, 2);
   viewerState.viewports.panel_0 = { totalImages: 10, imageIndex: 2, requestedImageIndex: null };
   viewerState.panelOrientationMap = {};
   viewerState.mprViewports = {};
@@ -415,6 +422,95 @@ describe('hotkeyService', () => {
     // doesn't write the store back, so both read the same base).
     expect(unifiedToolServiceMock.setBrushSize.mock.calls.map((c) => c[0])).toEqual([7, 3]);
     expect(viewerState.applyWLPreset).toHaveBeenCalledTimes(1);
+  });
+
+  it('the default map takes ⌘Z / ⌘⇧Z / ⌘C / ⌘V on macOS as well as Ctrl, and leaves text fields their native editing', async () => {
+    const { DEFAULT_HOTKEY_MAP } = await import('../defaultHotkeyMap');
+    hotkeyService.setHotkeyMap({ ...DEFAULT_HOTKEY_MAP });
+    hotkeyService.install();
+
+    const undo = dispatchKey({ key: 'z', meta: true });
+    expect(segmentationServiceMock.undo).toHaveBeenCalledTimes(1);
+    expect(undo.defaultPrevented).toBe(true);
+    dispatchKey({ key: 'z', meta: true, shift: true });
+    expect(segmentationServiceMock.redo).toHaveBeenCalledTimes(1);
+    dispatchKey({ key: 'c', meta: true });
+    expect(segmentationServiceMock.copySelectedContourAnnotation).toHaveBeenCalledTimes(1);
+    dispatchKey({ key: 'v', meta: true });
+    expect(segmentationServiceMock.pasteCopiedContourAnnotationToActiveSlice).toHaveBeenCalledTimes(1);
+    // Ctrl still works.
+    dispatchKey({ key: 'z', ctrl: true });
+    expect(segmentationServiceMock.undo).toHaveBeenCalledTimes(2);
+
+    // In a text field the keys are the field's (native undo / copy / paste).
+    const input = makeInputTarget('INPUT');
+    const inField = dispatchKey({ key: 'z', meta: true, target: input });
+    dispatchKey({ key: 'v', meta: true, target: input });
+    expect(segmentationServiceMock.undo).toHaveBeenCalledTimes(2);
+    expect(segmentationServiceMock.pasteCopiedContourAnnotationToActiveSlice).toHaveBeenCalledTimes(1);
+    expect(inField.defaultPrevented).toBe(false);
+  });
+
+  it('Ctrl+number applies the window preset of the active scan\'s modality, never a CT one in its place', () => {
+    hotkeyService.setHotkeyMap({
+      'preset.wl.1': [{ key: '2', modifiers: { ctrl: true } }],
+      'preset.wl.4': [{ key: '5', modifiers: { ctrl: true } }],
+    });
+    hotkeyService.install();
+
+    activeModalityMock.modalityOfPanel.mockReturnValue('MR');
+    const mr = dispatchKey({ key: '2', ctrl: true });
+    expect(viewerState.applyWLPreset).toHaveBeenCalledTimes(1);
+    expect(viewerState.applyWLPreset).toHaveBeenCalledWith(expect.objectContaining({ window: 600, level: 300 }));
+    expect(mr.defaultPrevented).toBe(true);
+
+    // PT has two presets: Ctrl+5 has none to apply — nothing happens (no CT Abdomen).
+    activeModalityMock.modalityOfPanel.mockReturnValue('PT');
+    const pt = dispatchKey({ key: '5', ctrl: true });
+    expect(viewerState.applyWLPreset).toHaveBeenCalledTimes(1);
+    expect(pt.defaultPrevented).toBe(false);
+
+    // Unknown modality (metadata not there yet): the CT set, as the toolbar menu.
+    activeModalityMock.modalityOfPanel.mockReturnValue(undefined);
+    dispatchKey({ key: '2', ctrl: true });
+    expect(viewerState.applyWLPreset).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'Lung' }));
+    activeModalityMock.modalityOfPanel.mockReturnValue(undefined);
+  });
+
+  it('Tab moves to the next viewport clockwise and Shift+Tab to the previous one', async () => {
+    const { DEFAULT_HOTKEY_MAP } = await import('../defaultHotkeyMap');
+    hotkeyService.setHotkeyMap({ ...DEFAULT_HOTKEY_MAP });
+    hotkeyService.install();
+
+    // 2×2, clockwise: panel_0 → panel_1 → panel_3 → panel_2.
+    viewerState.activeViewportId = 'panel_1';
+    const back = dispatchKey({ key: 'Tab', shift: true });
+    expect(viewerState.setActiveViewport).toHaveBeenLastCalledWith('panel_0');
+    expect(back.defaultPrevented).toBe(true);
+    dispatchKey({ key: 'Tab' });
+    expect(viewerState.setActiveViewport).toHaveBeenLastCalledWith('panel_3');
+    viewerState.activeViewportId = 'panel_0';
+    dispatchKey({ key: 'Tab', shift: true });
+    expect(viewerState.setActiveViewport).toHaveBeenLastCalledWith('panel_2');
+  });
+
+  it('Tab cycles the MPR viewports (the unified layout), not the stale grid', async () => {
+    const { DEFAULT_HOTKEY_MAP } = await import('../defaultHotkeyMap');
+    hotkeyService.setHotkeyMap({ ...DEFAULT_HOTKEY_MAP });
+    hotkeyService.install();
+
+    // MPR is set on the unified layout only; viewerStore still holds the 1×1 grid.
+    viewerState.layoutConfig = { rows: 1, cols: 1, panelCount: 1 };
+    useUnifiedLayoutStore.getState().setPreset('mpr-2x2');
+    dispatchKey({ key: 'Tab' });
+    expect(viewerState.setActiveViewport).toHaveBeenLastCalledWith('panel_1');
+
+    // And a 1×1 unified layout has nothing to cycle, whatever viewerStore says.
+    vi.clearAllMocks();
+    viewerState.layoutConfig = { rows: 2, cols: 2, panelCount: 4 };
+    useUnifiedLayoutStore.getState().setPreset('single');
+    dispatchKey({ key: 'Tab' });
+    expect(viewerState.setActiveViewport).not.toHaveBeenCalled();
   });
 
   it('handles stack slice navigation via viewportService', () => {

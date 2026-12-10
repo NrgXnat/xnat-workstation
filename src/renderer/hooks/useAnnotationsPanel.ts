@@ -22,6 +22,8 @@ import { useSegmentationManagerStore } from '../stores/segmentationManagerStore'
 import { useAnnotationStore } from '../stores/annotationStore';
 import { useAnnotationSelectionStore } from '../stores/annotationSelectionStore';
 import { useViewerStore } from '../stores/viewerStore';
+import { useUnifiedLayoutStore } from '../stores/unifiedLayoutStore';
+import { panelSourcesOf } from '../lib/app/layoutPanels';
 import { useTransportStore } from '../stores/transportStore';
 import { useApprovalStore } from '../stores/approvalStore';
 import { useConnectionStore } from '../stores/connectionStore';
@@ -151,13 +153,6 @@ export function useAnnotationsPanel(activeViewportId: string, sourceImageIds: st
   const activeTool = useViewerStore((s) => s.activeTool);
 
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
-  // Create-in-edit-mode (D7.6): a freshly-created container/member starts in inline
-  // rename; cleared once the row consumes it (onEditConsumed).
-  const [autoEditContainerId, setAutoEditContainerId] = useState<string | null>(null);
-  const [autoEditMemberKey, setAutoEditMemberKey] = useState<string | null>(null);
-  // On create, after the container name is accepted, advance to editing its default
-  // member's name (two-step create: container → member). Holds the pending member.
-  const [createFlow, setCreateFlow] = useState<{ containerId: string; memberKey: string } | null>(null);
   /**
    * The create naming sequence: type the container name, Enter, type the member name,
    * Enter — with DOM focus left on the VIEWPORT the whole time.
@@ -174,6 +169,10 @@ export function useAnnotationsPanel(activeViewportId: string, sourceImageIds: st
   // H7 conflict resolver: which container's conflict dialog is open (opened from the
   // in-place conflict badge; closes when resolved or cancelled).
   const [conflictDialogId, setConflictDialogId] = useState<string | null>(null);
+  // Discard local reloads from the server: in flight → the dialog's actions are disabled;
+  // failed → the error shows in the dialog, and the local version is kept.
+  const [conflictBusy, setConflictBusy] = useState(false);
+  const [conflictError, setConflictError] = useState<string | undefined>(undefined);
   // Review & save unsaved annotations dialog (opened from the in-panel indicator).
   const [reviewOpen, setReviewOpen] = useState(false);
   // Approve / revoke confirmation (D7.11): holds the container awaiting confirmation.
@@ -183,6 +182,9 @@ export function useAnnotationsPanel(activeViewportId: string, sourceImageIds: st
   const [deleteServerId, setDeleteServerId] = useState<string | null>(null);
   const [deleteServerBusy, setDeleteServerBusy] = useState(false);
   const [deleteServerError, setDeleteServerError] = useState<string | null>(null);
+  // Local delete of a container with UNSAVED changes asks first: removal also clears its
+  // undo history, so the work cannot be brought back. Holds the pending container id.
+  const [deleteLocalId, setDeleteLocalId] = useState<string | null>(null);
   const activeSessionId = useViewerStore((s) => s.sessionId);
 
   const containers = useMemo(
@@ -471,14 +473,22 @@ export function useAnnotationsPanel(activeViewportId: string, sourceImageIds: st
           const idx = await addMember(id);
           if (idx == null) return;
           activateAndBridge(id, String(idx));
-          setAutoEditMemberKey(`${id} ${idx}`); // create-in-edit-mode (D7.6)
+          // Name it the way create names a container: the keyboard goes back to the
+          // viewport and keystrokes are captured into the new member's label (D7.6).
+          setCollapsed((prev) => {
+            const next = new Set(prev);
+            next.delete(id); // the new member row must be visible to be named
+            return next;
+          });
+          hotkeyService.focusActiveViewport();
+          setNaming({ stage: 'member', containerId: id, memberKey: `${id} ${idx}`, draft: '', touched: false });
         } catch (err) {
           console.error('[annotationsPanel] add member failed:', err);
         }
       })();
     },
     onSaveContainer: (id) => { void segmentationService.flushContainerSave(id); }, // manual save → injected transport
-    onResolveConflict: (id) => setConflictDialogId(id), // open the H7 resolver (in-place badge → dialog)
+    onResolveConflict: (id) => { setConflictError(undefined); setConflictDialogId(id); }, // open the H7 resolver (in-place badge → dialog)
     onKebab: () => {}, // open/close handled in-row (ContainerRow owns the menu state)
     onSetAllVisible: (id, visible) => segmentationManager.setAllMembersVisible(id, visible),
     onSetAllLocked: (id, locked) => segmentationManager.setAllMembersLocked(id, locked),
@@ -563,6 +573,12 @@ export function useAnnotationsPanel(activeViewportId: string, sourceImageIds: st
     },
     onDeleteContainer: (id) => {
       if (blockedByApproval(id, 'delete container')) return;
+      // Unsaved work is never dropped without asking: confirm first. Nothing to lose ⇒
+      // delete at once, as before.
+      if (containers.find((c) => c.id === id)?.dirty) {
+        setDeleteLocalId(id);
+        return;
+      }
       removeContainerLocally(id);
     },
     // Kebab "Delete from XNAT…" — open the confirm dialog (only reachable for
@@ -572,22 +588,9 @@ export function useAnnotationsPanel(activeViewportId: string, sourceImageIds: st
       setDeleteServerId(id);
     },
     onRenameContainer: (id, name) => { renameContainer(id, name); },
-    onContainerEditCommit: (id) => {
-      // Two-step create: once the freshly-created container's name is accepted, advance
-      // to editing its default member's name (D7.6) — focus moves label → label.
-      if (createFlow?.containerId === id) {
-        setCollapsed((prev) => {
-          const next = new Set(prev);
-          next.delete(id); // ensure the member row is visible to receive the edit
-          return next;
-        });
-        setAutoEditMemberKey(createFlow.memberKey);
-        setCreateFlow(null);
-        return;
-      }
-      // No member step follows (an SR create, which has no default member, or a plain
-      // double-click rename): the naming edit is done, so return the keyboard to the
-      // viewport rather than leaving it stranded in the panel.
+    onContainerEditCommit: () => {
+      // A double-click rename was accepted: return the keyboard to the viewport rather
+      // than leaving it stranded in the panel. (Create names by capture, not an editor.)
       hotkeyService.focusActiveViewport();
     },
     onActivateMember: (cid, mid) => {
@@ -688,10 +691,16 @@ export function useAnnotationsPanel(activeViewportId: string, sourceImageIds: st
   // Read at render time from Cornerstone state rather than a store: attachment and frame
   // of reference live in Cornerstone, and the panel re-renders on its events already.
 
+  // The layout decides which viewports exist; the cross-panel pill counts only those, so
+  // the panel must re-render when it changes (closing viewports fires no panel event).
+  const unifiedLayout = useUnifiedLayoutStore((s) => s.layout);
+  // Counted against the viewports the CURRENT layout mounts (`unifiedLayout` re-renders
+  // this on a layout change): a closed viewport is not "another panel" it renders on.
+  const mounted = new Set(panelSourcesOf(unifiedLayout).keys());
   /** Viewports OTHER than the focused one that this container renders on. */
   const crossPanelCount = (containerId: string): number | undefined => {
     try {
-      const others = viewportIdsForContainer(containerId).filter((id) => id !== activeViewportId);
+      const others = viewportIdsForContainer(containerId).filter((id) => id !== activeViewportId && mounted.has(id));
       return others.length > 0 ? others.length : undefined;
     } catch {
       return undefined;
@@ -730,14 +739,35 @@ export function useAnnotationsPanel(activeViewportId: string, sourceImageIds: st
           containerId: conflictDialogId,
           containerLabel: conflictContainer.label,
           onKeepLocal: () => {
+            if (conflictBusy) return;
             void segmentationService.resolveContainerConflict(conflictDialogId, 'keep-local');
+            setConflictError(undefined);
             setConflictDialogId(null);
           },
-          onDiscardLocal: () =>
-            console.warn('[annotationsPanel] Discard local — reloading the server version needs the live download path (TODO, track D).'),
-          onInspect: () =>
-            console.warn('[annotationsPanel] Inspect differences — deferred (conflict-UX diff is an open spec question, D3).'),
-          onCancel: () => setConflictDialogId(null),
+          onDiscardLocal: () => {
+            if (conflictBusy) return;
+            const id = conflictDialogId;
+            setConflictBusy(true);
+            setConflictError(undefined);
+            void segmentationService.resolveContainerConflict(id, 'discard-local').then(
+              () => {
+                setConflictBusy(false);
+                setConflictDialogId((open) => (open === id ? null : open));
+              },
+              (err: unknown) => {
+                console.error('[annotationsPanel] Discard local failed; the local version is kept:', err);
+                setConflictBusy(false);
+                setConflictError(err instanceof Error ? err.message : String(err));
+              },
+            );
+          },
+          onCancel: () => {
+            if (conflictBusy) return;
+            setConflictError(undefined);
+            setConflictDialogId(null);
+          },
+          busy: conflictBusy,
+          error: conflictError,
         }
       : null;
 
@@ -833,6 +863,20 @@ export function useAnnotationsPanel(activeViewportId: string, sourceImageIds: st
         }
       : null;
 
+  // ── Delete a container with unsaved changes (row × → confirm) ──
+  const deleteLocalContainer = deleteLocalId ? containers.find((c) => c.id === deleteLocalId) : undefined;
+  const deleteLocalDialog = deleteLocalId && deleteLocalContainer
+    ? {
+        title: `Delete "${deleteLocalContainer.label}"?`,
+        body: 'Its unsaved changes will be lost. This can\'t be undone.',
+        onConfirm: () => {
+          if (!blockedByApproval(deleteLocalId, 'delete container')) removeContainerLocally(deleteLocalId);
+          setDeleteLocalId(null);
+        },
+        onCancel: () => setDeleteLocalId(null),
+      }
+    : null;
+
   // Measurement value/unit per member (signal 32): SR members carry an annotationUID
   // → the annotation's formatted displayText (e.g. "12.5 mm", "45°"). SEG members show
   // their inline geometry metric in the same slot (mockup §3, e.g. "86 cm³").
@@ -890,12 +934,6 @@ export function useAnnotationsPanel(activeViewportId: string, sourceImageIds: st
     capturedContainerDraft: naming?.stage === 'container' && naming.touched ? naming.draft : null,
     capturingMemberKey: naming?.stage === 'member' ? naming.memberKey : null,
     capturedMemberDraft: naming?.stage === 'member' && naming.touched ? naming.draft : null,
-    autoEditContainerId,
-    autoEditMemberKey,
-    onEditConsumed: () => {
-      setAutoEditContainerId(null);
-      setAutoEditMemberKey(null);
-    },
     // selection / expand resolvers
     isExpanded: (id: string) => !collapsed.has(id),
     isActive: (cid: string, mid: string) => activeMember?.containerId === cid && activeMember?.memberId === mid,
@@ -913,6 +951,8 @@ export function useAnnotationsPanel(activeViewportId: string, sourceImageIds: st
     approvalDialog,
     // Delete-from-XNAT confirmation (kebab → confirm → deleteScan).
     deleteFromServerDialog,
+    // Local delete of a container with unsaved changes (row × → confirm).
+    deleteLocalDialog,
     // Multi-viewport display state (pill + FoR dimming).
     crossPanelCount,
     // toolbox

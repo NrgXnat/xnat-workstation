@@ -36,6 +36,7 @@ import { useSegmentationManagerStore } from './stores/segmentationManagerStore';
 import { segmentationManager } from './lib/segmentation/segmentationManagerSingleton';
 import { sessionsWithUnsaved, type LoadedContainerRef } from './lib/annotations/sessionLifecycle';
 import { guardLoad } from './lib/app/leaveGuard';
+import { requestLayout } from './lib/app/requestLayout';
 import { getSegReferenceInfo } from './lib/dicom/segReferencedSeriesUid';
 import { applyPreferences } from './lib/preferences/applyPreferences';
 import { backupService } from './lib/backup/backupService';
@@ -2467,9 +2468,13 @@ export default function App() {
           `${protocol.name}: ${assignments.size} panel assignment(s).`,
         );
 
-        // Apply the layout
+        // Apply the layout — through the leave guard: a layout that closes the only
+        // viewport showing unsaved work asks Save · Discard · Cancel first.
+        if ((await requestLayout({ preset: protocol.layout })) === 'cancel') {
+          setBrowserStatusMessage('Session load cancelled', 'info', 'Your unsaved annotations were kept.');
+          return { outcome: 'cancelled' };
+        }
         const store = useViewerStore.getState();
-        store.setLayout(protocol.layout);
         store.setCurrentProtocol(protocol);
         store.setSessionData(sessionId, sessionScans);
 
@@ -2748,7 +2753,10 @@ export default function App() {
           `${assignments.size} assigned, ${unmatched.length} unmatched`
         );
 
-        store.setLayout(protocol.layout);
+        if ((await requestLayout({ preset: protocol.layout })) === 'cancel') {
+          setBrowserStatusMessage('Protocol not applied', 'info', 'Your unsaved annotations were kept.');
+          return;
+        }
         store.setCurrentProtocol(protocol);
 
         // Fetch imageIds in parallel

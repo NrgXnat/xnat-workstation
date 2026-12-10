@@ -6,6 +6,7 @@ import ExtensionToolbarItems from '../extensions/ExtensionToolbarItems';
 import { useExtensionUiStore } from '../../lib/extensions/uiRegistry';
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { useViewerStore } from '../../stores/viewerStore';
+import { useUnifiedLayoutStore } from '../../stores/unifiedLayoutStore';
 import { useSegmentationStore } from '../../stores/segmentationStore';
 import { ToolName, presetsForModality } from '@shared/types/viewer';
 import type { LayoutType } from '@shared/types/viewer';
@@ -37,6 +38,7 @@ import {
 } from '../icons';
 // eslint-disable-next-line no-restricted-imports -- BOUNDARY-DEBT: pre-rewrite legacy, removed during annotation rebuild (R1–R3)
 import { segmentationService } from '../../lib/cornerstone/segmentationService';
+import { requestLayout } from '../../lib/app/requestLayout';
 
 // ─── Shared Button Components ─────────────────────────────────────
 
@@ -154,8 +156,10 @@ function LayoutDropdown({ disabled }: { disabled: boolean }) {
   const dropdownRef = useRef<HTMLDivElement>(null);
   const layout = useViewerStore((s) => s.layout);
   const layoutConfig = useViewerStore((s) => s.layoutConfig);
-  const setLayout = useViewerStore((s) => s.setLayout);
-  const setCustomLayout = useViewerStore((s) => s.setCustomLayout);
+  // Through the leave guard (proposal §4.2): a layout that closes the only viewport
+  // showing unsaved work asks Save · Discard · Cancel first.
+  const setLayout = (id: LayoutType) => { void requestLayout({ preset: id }); };
+  const setCustomLayout = (rows: number, cols: number) => { void requestLayout({ custom: [rows, cols] }); };
 
   useEffect(() => {
     if (!open) return;
@@ -192,7 +196,13 @@ function LayoutDropdown({ disabled }: { disabled: boolean }) {
     setOpen(false);
   }, [customCols, customRows, setCustomLayout]);
 
-  const currentLabel = layout === 'custom' ? `Custom ${layoutConfig.rows} x ${layoutConfig.cols}` : layout;
+  // The layout on screen is the unified layout's: MPR and the 2D + 3D QC view are set
+  // there only, while viewerStore.layout keeps the last grid (it read "1x1" in MPR).
+  const unifiedKind = useUnifiedLayoutStore((s) => s.layout.kind);
+  const onGrid = unifiedKind === 'grid' || unifiedKind === 'single';
+  const currentLabel = unifiedKind === 'mpr-2x2' ? 'MPR'
+    : unifiedKind === 'qc-3d' ? '2D + 3D'
+      : layout === 'custom' ? `Custom ${layoutConfig.rows} x ${layoutConfig.cols}` : layout;
 
   return (
     <div className="relative">
@@ -230,8 +240,9 @@ function LayoutDropdown({ disabled }: { disabled: boolean }) {
                   setLayout(preset.id);
                   setOpen(false);
                 }}
+                aria-pressed={onGrid && layout === preset.id}
                 className={`w-full flex items-center justify-between px-2 py-1.5 rounded text-xs transition-colors ${
-                  layout === preset.id
+                  onGrid && layout === preset.id
                     ? 'bg-blue-600/20 text-blue-300'
                     : 'text-zinc-300 hover:bg-zinc-800 hover:text-white'
                 }`}

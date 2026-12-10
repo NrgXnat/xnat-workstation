@@ -13,6 +13,7 @@ import { viewportService } from '../lib/cornerstone/viewportService';
 import { unifiedToolService } from '../lib/cornerstone/unifiedToolService';
 import { unifiedSegService, canDrawOnViewport } from '../lib/cornerstone/unifiedSegService';
 import { segmentationManager } from '../lib/segmentation/segmentationManagerSingleton';
+import { segmentationService } from '../lib/cornerstone/segmentationService';
 import { viewportReadyService } from '../lib/cornerstone/viewportReadyService';
 import { metadataService } from '../lib/cornerstone/metadataService';
 import { wireCrosshairPointerHandlers, syncCrosshairToPanels } from '../lib/cornerstone/unifiedCrosshair';
@@ -87,6 +88,11 @@ export function useViewport({
           const orient = metadataService.getNativeOrientation(s.currentImageId);
           if (orient) store.setPanelNativeOrientation(panelId, orient);
         }
+        // The rest of the overlay is series-level (read above from any source id),
+        // but Slice Location is per slice: re-read it on every image/camera change.
+        useMetadataStore
+          .getState()
+          ._updateSliceLocation(panelId, metadataService.getSliceLocation(s.sliceImageId, s.slicePositionMm));
       }
       if (kind === 'init' && s.width != null && s.height != null) {
         store._updateImageDimensions(panelId, s.width, s.height);
@@ -169,6 +175,12 @@ export function useViewport({
       disposeSync?.();
       unifiedToolService.removeViewport(panelId);
       unifiedToolService.remove3dViewport(panelId);
+      // Detach the viewport's segmentation representations BEFORE it is disabled.
+      // Cornerstone's disableElement does not remove them, so a closed viewport went on
+      // being reported as showing its containers — the "↗ N" pill kept counting it and
+      // the leave guard treated work as still on screen. A viewport that mounts again
+      // re-attaches its scan's containers (attachNativeContainersToViewport above).
+      if (!render3d) segmentationService.removeSegmentationsFromViewport(panelId, { suppressDirtyMs: 0 });
       viewportService.destroyUnifiedViewport(panelId);
       // Clean up per-panel state so the stores don't leak orphaned panels.
       useViewerStore.getState().stopCine(panelId);

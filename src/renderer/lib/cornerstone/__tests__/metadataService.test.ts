@@ -150,4 +150,15 @@ describe('metadataService', () => {
       columns: 0,
     });
   });
+  it('getSliceLocation reads the slice on screen, else the plane position, never another image', () => {
+    coreMocks.get.mockImplementation((mod: string, id: string) =>
+      mod === 'imagePlaneModule' && id === 'img-7' ? { sliceLocation: -22.5 } : undefined,
+    );
+    expect(metadataService.getSliceLocation('img-7', null)).toBe('-22.50');
+    expect(metadataService.getSliceLocation(null, 12.000000001)).toBe('12');
+    expect(metadataService.getSliceLocation(null, -3.456)).toBe('-3.46');
+    expect(metadataService.getSliceLocation(null, null)).toBe('');
+    // A source image without the tag shows nothing (as the Tags panel would).
+    expect(metadataService.getSliceLocation('img-other', null)).toBe('');
+  });
 });
