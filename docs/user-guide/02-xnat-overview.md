@@ -1,4 +1,4 @@
-# 2. XNAT in ten minutes
+# 2. XNAT Overview
 
 > **Draft status.** XNAT concepts are standard; the app-specific parts (scan numbering, where
 > annotations appear) are from the code on `main` (2026-11-06) and have not yet been checked

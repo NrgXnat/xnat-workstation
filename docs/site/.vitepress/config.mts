@@ -43,7 +43,7 @@ function outsideLinksToGitHub(md: MarkdownIt): void {
 
 const chapters: Array<[string, string]> = [
   ['01-introduction', '1. Introduction'],
-  ['02-xnat-in-ten-minutes', '2. XNAT in ten minutes'],
+  ['02-xnat-overview', '2. XNAT Overview'],
   ['03-installing-and-signing-in', '3. Installing and signing in'],
   ['04-finding-and-opening-images', '4. Finding and opening images'],
   ['05-viewing-images', '5. Viewing images'],

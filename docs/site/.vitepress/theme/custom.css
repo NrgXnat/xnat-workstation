@@ -1,0 +1,26 @@
+/* Install button, beside the search box in the top bar. */
+.install-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  margin-right: 12px;
+  padding: 0 14px;
+  height: 32px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 32px;
+  color: var(--vp-button-brand-text);
+  background-color: var(--vp-button-brand-bg);
+  transition: background-color 0.25s;
+}
+.install-button:hover {
+  color: var(--vp-button-brand-hover-text);
+  background-color: var(--vp-button-brand-hover-bg);
+}
+/* On a phone the bar is crowded: keep the icon, drop the word. */
+@media (max-width: 480px) {
+  .install-button { padding: 0 9px; }
+  .install-button span { display: none; }
+}

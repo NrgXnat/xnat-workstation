@@ -65,18 +65,28 @@ other one, so you can pan and zoom without changing tools.
 
 ## The toolbar
 
-![The toolbar: connection status, Import, Export, Favorites, layout, Hanging, the navigation tools, Presets, invert, rotate, flip, reset, undo, redo, cine, PHI, Annotate, Tags and Settings.](images/ch5-toolbar.png)
+The toolbar runs the full width of the window. From left to right:
 
-From left to right:
+![The left of the toolbar: the XNAT logo, the server and username with the disconnect button, Import, Export, Favorites, the layout menu showing 1×1, and Hanging.](images/ch5-toolbar-left.png)
 
 | Group | Controls |
 |---|---|
 | Connection and files | The server and your username (with the disconnect button), **Import**, **Export**, **Favorites** |
 | Layout | The layout menu (shows the current layout, e.g. **1×1**) and **Hanging** — chapter 6 |
+
+![The middle of the toolbar: Crosshairs, Pan, Zoom, Window/Level (selected), Presets, Invert, then Rotate, Flip horizontal, Flip vertical, Reset, then Undo and Redo, then Play cine and the frame-rate slider at 15 fps.](images/ch5-toolbar-middle.png)
+
+| Group | Controls |
+|---|---|
 | Navigation | **Crosshairs**, **Pan**, **Zoom**, **Window/Level**, **Presets**, **Invert grayscale** |
 | Transform | **Rotate 90°**, **Flip horizontal**, **Flip vertical**, **Reset viewport** |
 | Edit | **Undo**, **Redo** (they act on the active annotation — chapter 8) |
 | Cine | **Play cine** / **Stop cine** and a frame-rate slider (1–60 fps, default 15) |
+
+![The right end of the toolbar: PHI, Annotate, Tags and the Settings gear.](images/ch5-toolbar-right.png)
+
+| Group | Controls |
+|---|---|
 | Right-hand group | **PHI** (hide identifying fields), **Annotate** (the Annotations side panel), **Tags** (the DICOM tags panel), and the gear (**Settings**) |
 
 Hover over any button for its name. When the window is narrow the toolbar first drops its text

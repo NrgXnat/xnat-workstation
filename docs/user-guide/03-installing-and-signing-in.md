@@ -4,8 +4,8 @@
 > not yet walked through on a real install. The sign-in screen and the sign-out questions were
 > checked in the built app (offline). Install files are as published for v0.7.0. To
 > verify:
-> - the Releases page URL once the repository moves to the NrgXnat organisation (TODO: link it
->   in *Installing*);
+> - the Releases link in *Installing*: update it after the repository moves to the NrgXnat
+>   organisation (GitHub redirects it until then);
 > - the exact Gatekeeper (macOS) and SmartScreen (Windows) wording, if any, on first launch;
 > - browser sign-in against a server that publishes it: the form shows **Continue in your
 >   browser** / *Sign in at …, then come back here.*, the button reads **Waiting for your
@@ -35,7 +35,8 @@
 
 ## Installing
 
-Download the file for your platform from the **Assets** list of the latest release on the
+Download the file for your platform from the **Assets** list of the
+[latest release](https://github.com/danielmarcus/xnat-workstation/releases/latest) on the
 project's Releases page on GitHub. File names carry the version number; for version 0.7.0:
 
 | Platform | Download | Install |

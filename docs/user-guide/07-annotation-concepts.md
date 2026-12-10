@@ -100,7 +100,7 @@ Every annotation is tied to the **scan it was drawn on**. Concretely:
   the same session, even ones acquired in the same position.
 - You can draw into it only in a viewport showing its own scan.
 - When you save, it is saved to XNAT next to that scan, under a scan ID derived from the
-  scan's own (the table above; details in [chapter 2](02-xnat-in-ten-minutes.md#what-happens-to-your-annotations)).
+  scan's own (the table above; details in [chapter 2](02-xnat-overview.md#what-happens-to-your-annotations)).
   When you open that scan again later, its saved annotations open with it.
 
 ### The cross-panel pill

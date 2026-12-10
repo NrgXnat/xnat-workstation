@@ -17,7 +17,7 @@ Each chapter starts from something you want to do. Terms the app uses in a parti
 | # | Chapter | Status |
 |---|---|---|
 | 1 | [Introduction](01-introduction.md) — what the app is for, and what it is not | draft |
-| 2 | [XNAT in ten minutes](02-xnat-in-ten-minutes.md) — projects, subjects, sessions, scans, and where your annotations go | draft |
+| 2 | [XNAT Overview](02-xnat-overview.md) — projects, subjects, sessions, scans, and where your annotations go | draft |
 | 3 | [Installing and signing in](03-installing-and-signing-in.md) | draft |
 | 4 | [Finding and opening images](04-finding-and-opening-images.md) | draft |
 | 5 | [Viewing images](05-viewing-images.md) — the viewport, navigation, window/level, overlays, the DICOM header | draft |

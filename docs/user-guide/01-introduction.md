@@ -1,8 +1,6 @@
 # 1. Introduction
 
-> **Draft status.** Written from the code on `main` (2026-11-06). The intended-use statement
-> below is a placeholder until the release owner decides the wording (release plan, decision
-> "Regulatory positioning").
+> **Draft status.** Written from the code on `main` (2026-11-06).
 
 ## What XNAT Workstation is
 
@@ -32,9 +30,8 @@ produce.
 
 ## What it is not
 
-> **Placeholder — wording to be decided before release.** For example: *XNAT Workstation is
-> intended for research use only. It is not a medical device and is not intended for
-> diagnosis, treatment or any clinical decision.*
+XNAT Workstation is intended for research use only. It is not a medical device and is not
+intended for diagnosis, treatment or any clinical decision.
 
 It is also not a replacement for the XNAT web interface. Managing projects, users, permissions,
 uploads of new imaging, pipelines and sharing all stay in XNAT's own web pages; the app links to
@@ -42,7 +39,7 @@ them where it helps (chapter 4).
 
 ## How this guide is organised
 
-- [Chapter 2](02-xnat-in-ten-minutes.md) explains how XNAT organises imaging data and where your
+- [Chapter 2](02-xnat-overview.md) explains how XNAT organises imaging data and where your
   annotations end up.
 - Chapters 3 and 4 get the app installed, signed in and showing your images.
 - Chapters 5 and 6 cover viewing: navigation, window and level, layouts and multi-planar views.
