@@ -40,6 +40,7 @@ vi.mock('../lib/cornerstone/rtStructService', () => ({
 import { downloadDerivedScanFile, setXnatScanApi } from '../lib/xnat/scanApi';
 import {
   inferSourceScanIdFromConvention,
+  isAnnotationScan,
   isDerivedScan,
   isRtStructScan,
   isSegScan,
@@ -86,6 +87,14 @@ describe('sessionDerivedIndexStore classification helpers', () => {
     expect(isSrScan({ id: '5001', xsiType: 'xnat:srscandata' })).toBe(true);
     expect(isSrScan({ id: '5002', modality: 'SR' })).toBe(true);
     expect(isSrScan(source('2'))).toBe(false);
+
+    // Every annotation scan loads as an overlay — SR included, though the derived-scan index
+    // (isDerivedScan) pairs only SEG and RTSTRUCT with their sources.
+    expect(isAnnotationScan(seg('3001'))).toBe(true);
+    expect(isAnnotationScan(rtstruct('4001'))).toBe(true);
+    expect(isAnnotationScan({ id: '5001', xsiType: 'xnat:srScanData' })).toBe(true);
+    expect(isDerivedScan({ id: '5001', xsiType: 'xnat:srScanData' })).toBe(false);
+    expect(isAnnotationScan(source('1'))).toBe(false);
   });
 });
 

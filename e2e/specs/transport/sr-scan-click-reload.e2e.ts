@@ -128,3 +128,58 @@ test('clicking a Measurement (SR) scan reloads its measurements onto the source 
   await page.waitForTimeout(1_000);
   expect(await hook<number>(page, 'getMeasurementCount')).toBe(2);
 });
+
+// An SR loads as an overlay onto the images already shown, so clicking one takes nothing off the
+// viewport. It used to be guarded as if it replaced the viewport's images: a measurement
+// container with unsaved edits there raised "Save before leaving? … will not be shown anywhere
+// after this", and the load waited on it (Discard would have thrown the edits away for
+// nothing). In the test above, the second click hung on that prompt whenever the reloaded
+// measurements happened to be unsaved.
+test('clicking an SR scan with unsaved measurements on the viewport does not ask to save them', async ({ page }) => {
+  await loadFixture(page, 'ct-axial-300', 'panel_0');
+  await hook(page, 'setActiveUnifiedTool', 'Length');
+  const canvas = page.locator('[data-testid="unified-viewport-element:panel_0"] canvas');
+  const box = (await canvas.boundingBox())!;
+  const draw = async (yFraction: number) => {
+    const y = box.y + box.height * yFraction;
+    await page.mouse.move(box.x + box.width * 0.3, y);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.7, y, { steps: 6 });
+    await page.mouse.up();
+  };
+  await draw(0.4);
+  await expect.poll(() => hook<number>(page, 'getMeasurementCount'), { timeout: 15_000 }).toBe(1);
+  const srBase64 = await hook<string | null>(page, 'exportSrBase64');
+  expect(srBase64).toBeTruthy();
+  await hook(page, 'clearAllContainers');
+  await expect.poll(() => hook<number>(page, 'getMeasurementCount'), { timeout: 10_000 }).toBe(0);
+
+  const srScan = { id: SR_SCAN_ID, type: 'SR', modality: 'SR', xsiType: 'xnat:srScanData', seriesDescription: 'Lesion measurements', frames: 1 };
+  await hook(page, 'installFakeXnatScanApi', { sessionId: SESSION, scans: [srScan], filesByScanId: { [SR_SCAN_ID]: srBase64 } });
+  const clickSr = () => page.evaluate(
+    ([sessionId, scanId, scan]) =>
+      (window as unknown as Win).__XNAT_E2E_APP__.loadFromXnatScan(
+        sessionId as string,
+        scanId as string,
+        scan as Record<string, unknown>,
+        { projectId: 'PRJ', subjectId: 'SUBJ', sessionLabel: 'SESSION_LABEL' },
+      ),
+    [SESSION, SR_SCAN_ID, srScan] as const,
+  );
+  await clickSr();
+  const panel = page.locator('[data-testid="annotations-side-panel"]');
+  await expect(panel.getByText('Lesion measurements')).toBeVisible({ timeout: 15_000 });
+  await expect.poll(() => hook<number>(page, 'getMeasurementCount'), { timeout: 20_000 }).toBe(1);
+
+  // Edit the loaded measurements: a second Length goes into the active (loaded) container,
+  // which now has unsaved changes.
+  await hook(page, 'setActiveUnifiedTool', 'Length');
+  await draw(0.6);
+  await expect.poll(() => hook<number>(page, 'getMeasurementCount'), { timeout: 15_000 }).toBe(2);
+
+  // Click the SR scan again: nothing is taken off the viewport, so nothing to ask about.
+  const finished = await Promise.race([clickSr().then(() => true), page.waitForTimeout(20_000).then(() => false)]);
+  await expect(page.getByRole('dialog').filter({ hasText: 'Save before leaving' })).toHaveCount(0);
+  expect(finished, 'the SR click finished without waiting on a prompt').toBe(true);
+  expect(await hook<number>(page, 'getMeasurementCount')).toBe(2);
+});
