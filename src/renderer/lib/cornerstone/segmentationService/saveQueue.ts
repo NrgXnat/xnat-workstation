@@ -53,6 +53,8 @@ export interface SaveQueue {
   flush(containerId: string): Promise<void>;
   /** Cancel any pending debounce for a container (does not abort an in-flight save). */
   cancel(containerId: string): void;
+  /** Drop one container's scheduling state (it was removed or replaced): no save will run for it. */
+  forget(containerId: string): void;
   /** Drop all scheduling state (service reset). */
   reset(): void;
   /** Inspection (tests / UI). */
@@ -154,6 +156,12 @@ export function createSaveQueue(deps: SaveQueueDeps): SaveQueue {
 
     cancel(containerId: string): void {
       clearTimer(stateFor(containerId));
+    },
+
+    forget(containerId: string): void {
+      const s = byContainer.get(containerId);
+      if (s) clearTimer(s);
+      byContainer.delete(containerId);
     },
 
     reset(): void {

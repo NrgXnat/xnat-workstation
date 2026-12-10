@@ -118,5 +118,14 @@ export function createXnatTransport(api: XnatUploadApi): AnnotationTransport {
       if (!known) return null;
       return api.getVersion({ sessionId: known.sessionId, scanId: known.scanId });
     },
+
+    targetOf(containerId: string) {
+      const known = target.get(containerId);
+      return known ? { ...known } : null;
+    },
+
+    bindTarget(containerId: string, t: { sessionId: string; scanId: string }): void {
+      target.set(containerId, { sessionId: t.sessionId, scanId: t.scanId });
+    },
   };
 }

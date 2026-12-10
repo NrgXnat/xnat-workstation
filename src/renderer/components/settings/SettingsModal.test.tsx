@@ -148,6 +148,30 @@ describe('SettingsModal', () => {
     expect(onClose).toHaveBeenCalledTimes(2);
   });
 
+  it('closes via Escape with the global hotkey service installed (Esc is not taken as W/L)', async () => {
+    // The hotkey service listens on window in the CAPTURE phase and binds Escape to W/L;
+    // with it installed (as in the app) the modal must still receive Esc.
+    const { hotkeyService } = await import('../../lib/hotkeys/hotkeyService');
+    const { DEFAULT_HOTKEY_MAP } = await import('../../lib/hotkeys/defaultHotkeyMap');
+    const { useViewerStore } = await import('../../stores/viewerStore');
+    hotkeyService.setHotkeyMap({ ...DEFAULT_HOTKEY_MAP });
+    hotkeyService.install();
+    const toggleInvert = vi.spyOn(useViewerStore.getState(), 'toggleInvert');
+    try {
+      const onClose = vi.fn();
+      render(<SettingsModal open onClose={onClose} />);
+      const iKey = new KeyboardEvent('keydown', { key: 'i', bubbles: true, cancelable: true });
+      document.body.dispatchEvent(iKey);
+      expect(toggleInvert, 'a shortcut must not act on the image behind the modal').not.toHaveBeenCalled();
+      expect(iKey.defaultPrevented).toBe(false);
+      fireEvent.keyDown(document.body, { key: 'Escape' });
+      expect(onClose).toHaveBeenCalledTimes(1);
+    } finally {
+      hotkeyService.uninstall();
+      toggleInvert.mockRestore();
+    }
+  });
+
   it('edits hotkey overrides and supports clear/reset flows', async () => {
     const user = userEvent.setup();
     render(<SettingsModal open onClose={() => {}} />);
@@ -173,6 +197,38 @@ describe('SettingsModal', () => {
     expect(usePreferencesStore.getState().preferences.hotkeys.overrides[selectedAction]).toBeDefined();
     await user.click(screen.getByRole('button', { name: 'Reset Hotkeys' }));
     expect(usePreferencesStore.getState().preferences.hotkeys.overrides).toEqual({});
+  });
+
+  it('shows the Command key as ⌘ on macOS (and Undo answers to ⌘Z there)', async () => {
+    const user = userEvent.setup();
+    const platform = vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel');
+    try {
+      render(<SettingsModal open onClose={() => {}} />);
+      await user.selectOptions(screen.getByRole('combobox'), 'edit.undo');
+      const dialog = screen.getByRole('dialog', { name: 'Settings' });
+      expect(dialog.textContent).toContain('⌘Z');
+      expect(dialog.textContent).not.toMatch(/META/i);
+      expect(screen.getByRole('checkbox', { name: '⌘' })).toBeInTheDocument();
+    } finally {
+      platform.mockRestore();
+    }
+  });
+
+  it('Settings › Hotkeys names actions in words, grouped — never by their internal ids', () => {
+    render(<SettingsModal open onClose={() => {}} />);
+    const select = screen.getByRole('combobox') as HTMLSelectElement;
+    const optionText = (value: string) =>
+      Array.from(select.options).find((o) => o.value === value)?.textContent ?? '';
+
+    expect(optionText('tool.labelmapEditWithContour')).toContain('Contour Fill');
+    expect(optionText('panel.toggleSegmentation')).toBe('Annotations panel');
+    expect(optionText('preset.wl.0')).toContain('Soft Tissue');
+    for (const o of Array.from(select.options)) {
+      expect(o.textContent).not.toMatch(/Preset Wl|Tool Labelmap|Panel Toggle|\./);
+    }
+    const groups = Array.from(select.querySelectorAll('optgroup')).map((g) => g.label);
+    expect(groups).toEqual(expect.arrayContaining(['Navigation', 'Viewport', 'Layout', 'Tools', 'Annotation', 'Edit', 'Panels', 'Window presets']));
+    expect(optionText('preset.wl.0') && select.querySelector('optgroup[label="Window presets"] option[value="preset.wl.0"]')).toBeTruthy();
   });
 
   it('handles override rows with missing first binding safely', async () => {

@@ -26,6 +26,9 @@ import { useApprovalStore } from '../../stores/approvalStore';
 import { buildApprovalModule } from '../annotations/approval';
 import { createXnatUploadApi } from './xnatUploadApi';
 import { createXnatTransportService } from './transportService';
+import type { TransportSaver } from './transportSaver';
+import { originTargetOf, reloadContainerFromServer, type ReloadTarget } from './containerReload';
+import { useTransportStore } from '../../stores/transportStore';
 import type { SerializedContainer } from './annotationTransport';
 import type { ContainerKind, SourceIdentity } from '@shared/types/annotation';
 
@@ -154,6 +157,37 @@ export function resolveSaveOrigin(args: {
   return { projectId: ctx.projectId, sessionId: ctx.sessionId, sourceScanId };
 }
 
+/**
+ * H7 discard-local: throw the local edits away and reload what the server holds. The
+ * server's version token is read BEFORE the download, so if the scan changes again in
+ * between, the next save conflicts rather than silently overwriting. The reloaded
+ * container saves to the same scan, based on that version. Throws — leaving the local
+ * container as it was — when there is no known server scan or the reload fails.
+ *
+ * @returns the id of the container now holding the server version.
+ */
+export async function discardLocalAndReload(
+  saver: TransportSaver,
+  containerId: string,
+  getVersion: (target: ReloadTarget) => Promise<string | null>,
+): Promise<string> {
+  const target = saver.targetOf(containerId) ?? originTargetOf(containerId);
+  if (!target) throw new Error('There is no server version of this annotation to reload.');
+  let versionToken: string | null = null;
+  try {
+    versionToken = await getVersion(target);
+  } catch (err) {
+    console.warn('[xnatAutosaveWiring] could not read the server version before reloading:', err);
+  }
+  const reloaded = await reloadContainerFromServer(containerId, target);
+  saver.adoptReloaded(containerId, reloaded.containerId, target, versionToken);
+  // In step with the server: no conflict, no error, the server's version as the base.
+  const store = useTransportStore.getState();
+  store.setPhase(reloaded.containerId, reloaded.kind, 'idle');
+  store.markSaved(reloaded.containerId, Date.now(), versionToken ?? undefined);
+  return reloaded.containerId;
+}
+
 // ─── Real-deps composition ────────────────────────────────────────────────
 
 let composed = false;
@@ -251,8 +285,10 @@ export function composeXnatTransport(): void {
       // H7 keep-local: re-base onto the server version, then re-save so local wins.
       await svc.rebaseToServer(id);
       await segmentationService.flushContainerSave(id);
+      return;
     }
-    // 'discard-local' is handled by the reload path elsewhere; nothing to do here.
+    // H7 discard-local: reload the server version in place of the local edits.
+    await discardLocalAndReload(svc, id, (t) => api.getVersion(t));
   });
 
   composed = true;

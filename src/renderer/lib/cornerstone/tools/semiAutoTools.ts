@@ -5,7 +5,7 @@
  *
  *  - Level Trace:   click → preview of the traced region (⏎ commits).
  *  - Smart Brush:   drag → paints the tissue under the brush; one undo step per stroke.
- *  - ROI limit:     drag a rectangle → confines Level Trace, Random Walker and Cleanup.
+ *  - ROI limit:     drag a rectangle → confines Level Trace, the operations and modules.
  *  - Random Walker: left-drag foreground seeds, right- or ⇧-drag background seeds.
  */
 import { BaseTool, Enums as ToolEnums } from '@cornerstonejs/tools';

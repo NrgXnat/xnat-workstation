@@ -3,7 +3,6 @@
  * UI matches the app's: its buttons, and a modal dialog under its modal rules.
  */
 import { useEffect, type ReactNode } from 'react';
-import { hotkeyService } from '../../lib/hotkeys/hotkeyService';
 
 export function ExtensionButton({ onClick, disabled, primary, title, children }: { onClick?: () => void; disabled?: boolean; primary?: boolean; title?: string; children?: ReactNode }) {
   return (
@@ -21,7 +20,17 @@ export function ExtensionButton({ onClick, disabled, primary, title, children }:
 
 /** A modal dialog: `role="dialog"` (so the app treats it as a keyboard surface of its own); Esc closes. */
 export function ExtensionDialog({ title, onClose, children }: { title: string; onClose: () => void; children?: ReactNode }) {
-  useEffect(() => hotkeyService.pushKeyLayer({ onKeyDown: (e) => (e.key === 'Escape' ? (onClose(), true) : false) }), [onClose]);
+  // Its own listener, not a hotkey key layer: while a modal is open the hotkey service
+  // stands aside entirely (layers included), so the dialog handles its keys itself.
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center">
       <button type="button" aria-label="Close dialog" className="absolute inset-0 bg-zinc-950/70" onClick={onClose} />

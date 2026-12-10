@@ -83,3 +83,40 @@ test('a stroke that drifts onto the slice scrollbar keeps drawing and does not s
     'and must NOT have scrubbed the slice — the scrollbar is inert while drawing',
   ).toBe(before);
 });
+
+test('a member added with "+" is named by typing, with the keyboard left on the viewport', async ({ page }) => {
+  // Add member used to queue an "auto edit" no row acted on any more, so the new member
+  // could not be named by typing — and the keystrokes went to the shortcuts instead
+  // ("Liver": L = Length, i = invert, v = flip, e = edit mode, r = reset).
+  type Hooks = { getActiveUnifiedTool: () => string | null };
+  await loadFixture(page, 'ct-axial-300', 'panel_0');
+  await page.evaluate(() => (window as unknown as Win).__XNAT_E2E__.resetUnifiedSegmentations());
+  const panel = await openPanel(page);
+
+  await panel.getByRole('button', { name: 'New Segmentation (SEG)' }).click();
+  await expect(panel.locator('[data-testid^="member-row-"]')).toHaveCount(1, { timeout: 15_000 });
+  await page.keyboard.press('Escape'); // keep the default names
+  const toolBefore = await page.evaluate(() => (window as unknown as { __XNAT_E2E__: Hooks }).__XNAT_E2E__.getActiveUnifiedTool());
+
+  await panel.getByRole('button', { name: 'Add member', exact: true }).click();
+  await expect(panel.locator('[data-testid^="member-row-"]')).toHaveCount(2, { timeout: 10_000 });
+  await expect(
+    panel.locator('[data-testid^="member-row-"] [data-capturing="true"]'),
+    'the new member\'s label must show it is taking keystrokes',
+  ).toHaveCount(1);
+
+  await page.keyboard.type('Liver');
+  await page.keyboard.press('Enter');
+
+  await expect(panel.locator('[data-testid^="member-row-"]').nth(1), 'the new member is named by what was typed').toContainText('Liver');
+  await expect(panel.locator('[data-capturing="true"]')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Viewport layout', exact: true }), 'the layout is untouched').toHaveAttribute('title', /1x1/);
+  expect(
+    await page.evaluate(() => (window as unknown as { __XNAT_E2E__: Hooks }).__XNAT_E2E__.getActiveUnifiedTool()),
+    'no letter reached the tool shortcuts',
+  ).toBe(toolBefore);
+  expect(
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.closest('[data-testid^="unified-viewport"]') != null),
+    'and the keyboard is back on the viewport',
+  ).toBe(true);
+});

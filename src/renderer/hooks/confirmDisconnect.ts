@@ -1,11 +1,12 @@
 /**
  * Before signing out (Disconnect, or a link that switches servers): with unsaved annotations,
- * offer to save a draft or discard them. False when the user chose to stay connected.
+ * offer to save a draft, discard them, or cancel and stay signed in. False when the user chose
+ * to stay connected (Cancel, Esc, the backdrop — nothing is flushed then).
  */
 import { useSegmentationStore } from '../stores/segmentationStore';
 import { segmentationManager } from '../lib/segmentation/segmentationManagerSingleton';
 import { segmentationService } from '../lib/cornerstone/segmentationService';
-import { showConfirmDialog } from '../stores/dialogStore';
+import { showChoiceDialog, showConfirmDialog } from '../stores/dialogStore';
 
 export async function confirmDisconnect(): Promise<boolean> {
   const hasUnsaved =
@@ -13,17 +14,22 @@ export async function confirmDisconnect(): Promise<boolean> {
     segmentationManager.hasDirtySegmentations();
   if (!hasUnsaved) return true;
 
-  const saveDraft = await showConfirmDialog({
+  const choice = await showChoiceDialog({
     title: 'Unsaved Annotations',
     message:
       'You have unsaved annotations.\n\n' +
       'Press Save Draft to keep a recoverable copy before disconnecting.\n' +
-      'Press Discard to choose whether to drop changes.',
-    confirmLabel: 'Save Draft',
-    cancelLabel: 'Discard',
+      'Press Discard to choose whether to drop changes.\n' +
+      'Press Cancel to stay signed in.',
+    primaryLabel: 'Save Draft',
+    secondaryLabel: 'Discard',
+    secondaryTone: 'danger',
+    cancelLabel: 'Cancel',
   });
 
-  if (saveDraft) {
+  if (choice === 'cancel') return false;
+
+  if (choice === 'primary') {
     const saved = await segmentationService.flushAutoSaveNow();
     if (saved) return true;
     return showConfirmDialog({

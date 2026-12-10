@@ -8,6 +8,7 @@ import type { UpdateStatus } from '@shared/types';
 import {
 } from '@shared/types/preferences';
 import { DEFAULT_HOTKEY_MAP } from '../../lib/hotkeys/defaultHotkeyMap';
+import { HOTKEY_GROUP_ORDER, HOTKEY_LABELS, hotkeyLabel } from '../../lib/hotkeys/hotkeyLabels';
 import { usePreferencesStore } from '../../stores/preferencesStore';
 import { useViewerStore } from '../../stores/viewerStore';
 import { useConnectionStore } from '../../stores/connectionStore';
@@ -116,21 +117,62 @@ function formatActionLabel(action: HotkeyAction): string {
   // An extension's command: "Session notes: Next note" (wireframe E6).
   const command = action.startsWith('ext:') ? commandForAction(action) : undefined;
   if (command) return `${command.extName}: ${command.title}`;
-  return action
-    .replace(/\./g, ' ')
-    .replace(/([a-z])([A-Z])/g, '$1 $2')
-    .replace(/\b\w/g, (m) => m.toUpperCase());
+  const known = hotkeyLabel(action);
+  if (known) return known.label;
+  // An id the app no longer has (a stale override): shown as it is stored.
+  return action;
+}
+
+/** The Action list's groups, in order: the app's groups, then extensions, then stale ids. */
+function groupActions(actions: HotkeyAction[]): Array<{ group: string; actions: HotkeyAction[] }> {
+  const byGroup = new Map<string, HotkeyAction[]>();
+  for (const action of actions) {
+    const group = hotkeyLabel(action)?.group ?? (action.startsWith('ext:') ? 'Extensions' : 'Other');
+    byGroup.set(group, [...(byGroup.get(group) ?? []), action]);
+  }
+  const order: string[] = [...HOTKEY_GROUP_ORDER, 'Extensions', 'Other'];
+  return order
+    .filter((group) => byGroup.has(group))
+    .map((group) => ({
+      group,
+      // App actions keep the order they are defined in (related actions together);
+      // extension commands and stale ids are sorted by name.
+      actions: group === 'Extensions' || group === 'Other'
+        ? byGroup.get(group)!.sort((a, b) => formatActionLabel(a).localeCompare(formatActionLabel(b)))
+        : byGroup.get(group)!,
+    }));
+}
+
+/** macOS names its modifiers by symbol (⌃ ⌥ ⇧ ⌘); the Meta key is Command there. */
+function isMacPlatform(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  return /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent || '');
 }
 
 function formatBinding(binding: HotkeyBinding): string {
+  const key = binding.key === ' ' ? 'Space' : binding.key;
+  if (isMacPlatform()) {
+    // The system order and glyphs: ⌃⌥⇧⌘ then the key, as macOS menus show them.
+    let mods = '';
+    if (binding.modifiers?.ctrl) mods += '⌃';
+    if (binding.modifiers?.alt) mods += '⌥';
+    if (binding.modifiers?.shift) mods += '⇧';
+    if (binding.modifiers?.meta) mods += '⌘';
+    return mods + (key.length === 1 ? key.toUpperCase() : key);
+  }
   const mods: string[] = [];
   if (binding.modifiers?.ctrl) mods.push('Ctrl');
   if (binding.modifiers?.shift) mods.push('Shift');
   if (binding.modifiers?.alt) mods.push('Alt');
   if (binding.modifiers?.meta) mods.push('Meta');
-  const key = binding.key === ' ' ? 'Space' : binding.key;
   mods.push(key);
   return mods.join('+');
+}
+
+/** The modifier checkbox labels: ⌘ for Meta on macOS (Command), the key names elsewhere. */
+function modifierLabel(mod: 'ctrl' | 'shift' | 'alt' | 'meta'): string {
+  if (mod === 'meta' && isMacPlatform()) return '⌘';
+  return mod.toUpperCase();
 }
 
 function formatBindings(bindings?: HotkeyBinding[]): string {
@@ -274,7 +316,11 @@ export default function SettingsModal({ open, onClose, onRecover, initialTab }: 
       if (key.startsWith('ext:') && !extensionCommands.some((c) => c.action === key)) continue;
       all.add(key);
     }
-    return Array.from(all).sort();
+    // App actions in the labels' own order (all of them, so the list is the same
+    // whatever the overrides), then extension commands and any stale override ids.
+    const appActions = (Object.keys(HOTKEY_LABELS) as HotkeyAction[]).filter((a) => all.has(a));
+    const rest = Array.from(all).filter((a) => !hotkeyLabel(a));
+    return groupActions([...appActions, ...rest]);
   }, [overrides, extensionCommands]);
 
   const [activeTab, setActiveTab] = useState<SettingsTab>('hotkeys');
@@ -396,9 +442,10 @@ export default function SettingsModal({ open, onClose, onRecover, initialTab }: 
   }, [activeTab, open, updatePrefs.autoDownload, updatePrefs.enabled]);
 
   useEffect(() => {
-    if (!actionOptions.length) return;
-    if (!selectedAction || !actionOptions.includes(selectedAction)) {
-      setSelectedAction(actionOptions[0]);
+    const flat = actionOptions.flatMap((g) => g.actions);
+    if (!flat.length) return;
+    if (!selectedAction || !flat.includes(selectedAction)) {
+      setSelectedAction(flat[0]);
     }
   }, [actionOptions, selectedAction]);
 
@@ -612,8 +659,12 @@ export default function SettingsModal({ open, onClose, onRecover, initialTab }: 
                         onChange={(e) => setSelectedAction(e.target.value as HotkeyAction)}
                         className="w-full bg-zinc-800 border border-zinc-700 rounded px-2 py-1.5 text-xs text-zinc-200"
                       >
-                        {actionOptions.map((action) => (
-                          <option key={action} value={action}>{formatActionLabel(action)}</option>
+                        {actionOptions.map(({ group, actions }) => (
+                          <optgroup key={group} label={group}>
+                            {actions.map((action) => (
+                              <option key={action} value={action}>{formatActionLabel(action)}</option>
+                            ))}
+                          </optgroup>
                         ))}
                       </select>
                     </label>
@@ -638,7 +689,7 @@ export default function SettingsModal({ open, onClose, onRecover, initialTab }: 
                           onChange={(e) => setDraftModifiers((prev) => ({ ...prev, [mod]: e.target.checked }))}
                           className="w-3 h-3 rounded border-zinc-600 bg-zinc-800 accent-blue-500"
                         />
-                        <span>{mod.toUpperCase()}</span>
+                        <span>{modifierLabel(mod)}</span>
                       </label>
                     ))}
                   </div>

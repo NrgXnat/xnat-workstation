@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const m = vi.hoisted(() => ({
   viewportIdsForContainer: vi.fn((_id: string): string[] => []),
   isContainerNativeToViewport: vi.fn((_id: string, _vp: string): boolean | null => null),
+  nativeViewportIds: vi.fn((_id: string, _candidates: string[]): string[] | null => null),
   flushContainerSave: vi.fn(async (_id: string) => {}),
   getContainerSaveState: vi.fn((_id: string) => ({ dirty: false, inFlight: false })),
   removeSegmentation: vi.fn(),
@@ -11,6 +12,7 @@ const m = vi.hoisted(() => ({
 vi.mock('../../cornerstone/unifiedSegService', () => ({
   viewportIdsForContainer: (id: string) => m.viewportIdsForContainer(id),
   isContainerNativeToViewport: (id: string, vp: string) => m.isContainerNativeToViewport(id, vp),
+  nativeViewportIds: (id: string, candidates: string[]) => m.nativeViewportIds(id, candidates),
 }));
 vi.mock('../../cornerstone/segmentationService', () => ({
   segmentationService: {
@@ -25,7 +27,7 @@ vi.mock('../../../stores/viewerStore', () => ({
   useViewerStore: { getState: () => ({ xnatContext: { sessionId: 'S1' }, sessionId: 'S1' }) },
 }));
 
-import { guardLoad, attachedContainers } from '../leaveGuard';
+import { guardLoad, guardLayoutChange, attachedContainers } from '../leaveGuard';
 import { useSegmentationStore } from '../../../stores/segmentationStore';
 import { useSegmentationManagerStore } from '../../../stores/segmentationManagerStore';
 import { useLeavePromptStore } from '../../../stores/leavePromptStore';
@@ -48,6 +50,7 @@ beforeEach(() => {
   Object.values(m).forEach((fn) => fn.mockClear());
   m.getContainerSaveState.mockImplementation(() => ({ dirty: false, inFlight: false }));
   m.isContainerNativeToViewport.mockImplementation(() => null);
+  m.nativeViewportIds.mockImplementation(() => null);
   useLeavePromptStore.setState({ request: null, busy: false, error: null });
   useAnnotationStore.setState({ srContainers: [] } as never);
 });
@@ -202,5 +205,103 @@ describe('guardLoad — containers the attachment check cannot see', () => {
     expect(await guardLoad(load)).toBe('proceed');
     expect(useLeavePromptStore.getState().request).toBeNull();
     expect(m.removeSegmentation).toHaveBeenCalledWith('sr:1');
+  });
+});
+
+/**
+ * A Measurement is shown on the viewports displaying the scan it was drawn on — not
+ * "the viewport being loaded into". Assuming the latter prompted about a Measurement on
+ * panel_0 when the same series was opened in panel_1, and would silently unload a clean
+ * one from panel_0 on any load into another viewport.
+ */
+describe('guardLoad — where a Measurement is really shown', () => {
+  const intoPanel1 = { viewportId: 'panel_1', toSessionId: 'S1', fromSessionId: 'S1' };
+
+  it('does not prompt for a dirty Measurement on panel_0 when loading into panel_1', async () => {
+    seed([]);
+    useAnnotationStore.setState({ srContainers: [{ id: 'sr:1', label: 'Measurement 1', sessionId: 'S1' }] } as never);
+    useSegmentationManagerStore.setState({ dirtySegIds: { 'sr:1': true } });
+    m.nativeViewportIds.mockImplementation((id) => (id === 'sr:1' ? ['panel_0'] : null));
+    expect(await guardLoad(intoPanel1)).toBe('proceed');
+    expect(useLeavePromptStore.getState().request).toBeNull();
+    expect(m.removeSegmentation).not.toHaveBeenCalled();
+  });
+
+  it('does not unload a clean Measurement on panel_0 when loading into panel_1', async () => {
+    seed([]);
+    useAnnotationStore.setState({ srContainers: [{ id: 'sr:1', label: 'Measurement 1', sessionId: 'S1' }] } as never);
+    useSegmentationManagerStore.setState({ dirtySegIds: {} });
+    m.nativeViewportIds.mockImplementation(() => ['panel_0']);
+    expect(await guardLoad(intoPanel1)).toBe('proceed');
+    expect(m.removeSegmentation).not.toHaveBeenCalled();
+  });
+
+  it('still prompts when the Measurement is shown only on the viewport being replaced', async () => {
+    seed([]);
+    useAnnotationStore.setState({ srContainers: [{ id: 'sr:1', label: 'Measurement 1', sessionId: 'S1' }] } as never);
+    useSegmentationManagerStore.setState({ dirtySegIds: { 'sr:1': true } });
+    m.nativeViewportIds.mockImplementation(() => ['panel_1']);
+    const p = guardLoad(intoPanel1);
+    await vi.waitFor(() => expect(useLeavePromptStore.getState().request).not.toBeNull());
+    useLeavePromptStore.getState().choose('discard');
+    expect(await p).toBe('proceed');
+    expect(m.removeSegmentation).toHaveBeenCalledWith('sr:1');
+  });
+});
+
+/** A layout change that closes viewports is a leave like any other (proposal §4.2). */
+describe('guardLayoutChange', () => {
+  it('prompts when the only viewport showing unsaved work closes; Cancel unloads nothing', async () => {
+    seed([{ id: 'c1', label: 'Liver', dirty: true, on: ['panel_1'] }]);
+    const p = guardLayoutChange(['panel_1']);
+    await vi.waitFor(() => expect(useLeavePromptStore.getState().request).not.toBeNull());
+    expect(useLeavePromptStore.getState().request?.entries).toEqual([{ containerId: 'c1', label: 'Liver' }]);
+    useLeavePromptStore.getState().choose('cancel');
+    expect(await p).toBe('cancel');
+    expect(m.removeSegmentation).not.toHaveBeenCalled();
+  });
+
+  it('Discard unloads the orphaned container and proceeds', async () => {
+    seed([{ id: 'c1', dirty: true, on: ['panel_1'] }]);
+    const p = guardLayoutChange(['panel_1']);
+    await vi.waitFor(() => expect(useLeavePromptStore.getState().request).not.toBeNull());
+    useLeavePromptStore.getState().choose('discard');
+    expect(await p).toBe('proceed');
+    expect(m.removeSegmentation).toHaveBeenCalledWith('c1');
+  });
+
+  it('does not prompt when the container stays shown on a remaining viewport (MPR → 1×1)', async () => {
+    seed([{ id: 'c1', dirty: true, on: ['panel_0', 'panel_1', 'panel_2'] }]);
+    expect(await guardLayoutChange(['panel_1', 'panel_2', 'panel_3'])).toBe('proceed');
+    expect(useLeavePromptStore.getState().request).toBeNull();
+    expect(m.removeSegmentation).not.toHaveBeenCalled();
+  });
+
+  it('does not touch containers on viewports that stay', async () => {
+    seed([{ id: 'c1', dirty: true, on: ['panel_0'] }, { id: 'c2', dirty: false, on: ['panel_0'] }]);
+    expect(await guardLayoutChange(['panel_1'])).toBe('proceed');
+    expect(m.removeSegmentation).not.toHaveBeenCalled();
+  });
+
+  it('unloads a clean orphan silently', async () => {
+    seed([{ id: 'c1', dirty: false, on: ['panel_1'] }]);
+    expect(await guardLayoutChange(['panel_1'])).toBe('proceed');
+    expect(useLeavePromptStore.getState().request).toBeNull();
+    expect(m.removeSegmentation).toHaveBeenCalledWith('c1');
+  });
+
+  it('prompts for an unattached container native only to a closing viewport', async () => {
+    seed([{ id: 'c1', label: 'Contour', dirty: true, on: [] }]);
+    m.isContainerNativeToViewport.mockImplementation((_id, vp) => vp === 'panel_1');
+    const p = guardLayoutChange(['panel_1']);
+    await vi.waitFor(() => expect(useLeavePromptStore.getState().request).not.toBeNull());
+    useLeavePromptStore.getState().choose('discard');
+    expect(await p).toBe('proceed');
+  });
+
+  it('is a no-op when no viewport closes', async () => {
+    seed([{ id: 'c1', dirty: true, on: ['panel_0'] }]);
+    expect(await guardLayoutChange([])).toBe('proceed');
+    expect(m.removeSegmentation).not.toHaveBeenCalled();
   });
 });

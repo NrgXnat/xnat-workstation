@@ -29,13 +29,14 @@ import { viewportService } from './lib/cornerstone/viewportService';
 import { imageLoader, cache } from '@cornerstonejs/core';
 import * as dicomParser from 'dicom-parser';
 import { viewportReadyService } from './lib/cornerstone/viewportReadyService';
-import { useSessionDerivedIndexStore, isSegScan, isRtStructScan, isSrScan, isDerivedScan } from './stores/sessionDerivedIndexStore';
+import { useSessionDerivedIndexStore, isSegScan, isRtStructScan, isSrScan, isDerivedScan, isAnnotationScan } from './stores/sessionDerivedIndexStore';
 import { getSrReferenceInfo } from './lib/dicom/srReferences';
 import { downloadDerivedScanFile, forgetDerivedScanFiles, keepOnlyDerivedScanFilesOf, xnatScanApi } from './lib/xnat/scanApi';
 import { useSegmentationManagerStore } from './stores/segmentationManagerStore';
 import { segmentationManager } from './lib/segmentation/segmentationManagerSingleton';
 import { sessionsWithUnsaved, type LoadedContainerRef } from './lib/annotations/sessionLifecycle';
 import { guardLoad } from './lib/app/leaveGuard';
+import { requestLayout } from './lib/app/requestLayout';
 import { getSegReferenceInfo } from './lib/dicom/segReferencedSeriesUid';
 import { applyPreferences } from './lib/preferences/applyPreferences';
 import { backupService } from './lib/backup/backupService';
@@ -1494,12 +1495,12 @@ export default function App() {
     // identified by a scan-id badge that is blank for precisely that work (it is
     // populated only once saved).
     //
-    // A DERIVED scan (SEG / RTSTRUCT / SR) loads as an overlay onto the images already
+    // An annotation scan (SEG / RTSTRUCT / SR) loads as an overlay onto the images already
     // shown, so it takes no viewport away and passes `null` — only a session switch can
-    // orphan anything in that case. (Limit: a derived scan whose source series is not
+    // orphan anything in that case. (Limit: an annotation scan whose source series is not
     // the one on screen does replace the panel; that path is not modelled here and will
     // not prompt.)
-    const guardViewportId = isDerivedScan(scan) ? null : useViewerStore.getState().activeViewportId;
+    const guardViewportId = isAnnotationScan(scan) ? null : useViewerStore.getState().activeViewportId;
     const leavingLabel =
       currentSessionId && currentSessionId !== sessionId
         ? useViewerStore.getState().xnatContext?.sessionLabel || undefined
@@ -1562,8 +1563,8 @@ export default function App() {
     let effectiveScan = scan;
 
     // Ensure XNAT upload context is set (used by SegmentationPanel "Save to XNAT").
-    // For derived scans (SEG/RTSTRUCT), prefer the currently loaded panel source.
-    const contextScanId = isDerivedScan(scan)
+    // For annotation scans (SEG/RTSTRUCT/SR), prefer the currently loaded panel source.
+    const contextScanId = isAnnotationScan(scan)
       ? (useViewerStore.getState().panelScanMap[targetPanel] ?? scanId)
       : scanId;
     useViewerStore.getState().setPanelXnatContext(targetPanel, {
@@ -1605,7 +1606,7 @@ export default function App() {
       if (
         currentPanelScan &&
         currentPanelScan !== scanId &&
-        !isDerivedScan(effectiveScan)
+        !isAnnotationScan(effectiveScan)
       ) {
         segmentationManager.removeSegmentationsFromViewport(targetPanel);
         setPanelImageIds((prev) => ({ ...prev, [targetPanel]: [] }));
@@ -2467,9 +2468,13 @@ export default function App() {
           `${protocol.name}: ${assignments.size} panel assignment(s).`,
         );
 
-        // Apply the layout
+        // Apply the layout — through the leave guard: a layout that closes the only
+        // viewport showing unsaved work asks Save · Discard · Cancel first.
+        if ((await requestLayout({ preset: protocol.layout })) === 'cancel') {
+          setBrowserStatusMessage('Session load cancelled', 'info', 'Your unsaved annotations were kept.');
+          return { outcome: 'cancelled' };
+        }
         const store = useViewerStore.getState();
-        store.setLayout(protocol.layout);
         store.setCurrentProtocol(protocol);
         store.setSessionData(sessionId, sessionScans);
 
@@ -2682,7 +2687,7 @@ export default function App() {
       const scans = await window.electronAPI.xnat.getScans(ref.sessionId);
       const scan = scans.find((x) => x.id === scanId);
       if (!scan) return { outcome: 'failed', reason: `Session ${ref.sessionId} has no scan ${scanId}` };
-      if (derivedOnly && !isDerivedScan(scan)) return { outcome: 'failed', reason: `Scan ${scanId} is not an annotation (SEG, RTSTRUCT or SR)` };
+      if (derivedOnly && !isAnnotationScan(scan)) return { outcome: 'failed', reason: `Scan ${scanId} is not an annotation (SEG, RTSTRUCT or SR)` };
       const told = await loadFromXnatScan(ref.sessionId, scanId, scan, {
         projectId: ref.projectId,
         subjectId: ref.subjectId,
@@ -2748,7 +2753,10 @@ export default function App() {
           `${assignments.size} assigned, ${unmatched.length} unmatched`
         );
 
-        store.setLayout(protocol.layout);
+        if ((await requestLayout({ preset: protocol.layout })) === 'cancel') {
+          setBrowserStatusMessage('Protocol not applied', 'info', 'Your unsaved annotations were kept.');
+          return;
+        }
         store.setCurrentProtocol(protocol);
 
         // Fetch imageIds in parallel
