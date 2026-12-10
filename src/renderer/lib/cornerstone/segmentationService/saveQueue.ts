@@ -59,6 +59,8 @@ export interface SaveQueue {
   reset(): void;
   /** Inspection (tests / UI). */
   state(containerId: string): { dirty: boolean; inFlight: boolean };
+  /** The containers whose save is running now (E2E readiness: lib/e2e/pendingWork). */
+  inFlight(): string[];
 }
 
 interface CState {
@@ -172,6 +174,10 @@ export function createSaveQueue(deps: SaveQueueDeps): SaveQueue {
     state(containerId: string): { dirty: boolean; inFlight: boolean } {
       const s = byContainer.get(containerId);
       return { dirty: s?.dirty ?? false, inFlight: s?.inFlight ?? false };
+    },
+
+    inFlight(): string[] {
+      return [...byContainer].filter(([, s]) => s.inFlight).map(([id]) => id);
     },
   };
 }
