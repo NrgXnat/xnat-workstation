@@ -17,7 +17,7 @@ XNAT Workstation is a desktop DICOM medical image viewer built on Electron. It c
 - **State Management**: Zustand (stores in `src/renderer/stores/`)
 - **Medical Imaging**: Cornerstone3D v5 (`@cornerstonejs/core`, `tools`, `adapters`, `dicom-image-loader`, `polymorphic-segmentation`, plus the `metadata` / `utils` peers — all exact-pinned to one version). dicom-image-loader runs with `useLegacyMetadataProvider: true`; see `docs/cornerstone-v5-upgrade-plan.md` for why, and for v5 behaviours the code depends on (stack labelmaps on volume viewports, the `generated:` image loader, `replaceCurrentMemo` mirroring)
 - **DICOM Parsing**: `dcmjs` (direct dependency, same version the adapters use), `dicom-parser` (for low-level binary parsing)
-- **Backend Integration**: XNAT REST API (authenticated via session cookies, proxied through main process)
+- **Backend Integration**: XNAT REST API (authenticated via session cookies, or a bearer token after browser sign-in — docs/authentication.md; proxied through main process)
 
 ## Project Structure
 
@@ -108,7 +108,7 @@ Cornerstone3D services in `src/renderer/lib/cornerstone/` are singleton modules 
 ### XNAT Integration
 
 - Images load via DICOMweb (wadouri) through a local proxy (`/dicomweb` in Vite config proxies to `localhost:8081`, which the main process serves)
-- DICOM SEG files are uploaded/downloaded as base64 over IPC
+- DICOM SEG files are uploaded as base64 over IPC; scan files download as bytes (`Uint8Array`)
 - SEG scan IDs follow convention `30xx` where `xx` is the source scan number (e.g., scan 3004 is a SEG for scan 4)
 
 ## TypeScript Configuration
@@ -189,7 +189,7 @@ Decided 2026-10-30. The full E2E run takes ~50 minutes, and a check of the histo
 
 | When | Run | Time |
 |---|---|---|
-| Every change | `npm run test:changed`: lint, typecheck, the unit tests related to the changed files, and the E2E specs for the changed code (specs that changed, specs named like a changed file, whole folders for extensions / modules / transport). It lists changed files no spec matched; add their folder with `--area <folder>` when the change can reach them. `--dry-run` shows the plan | minutes |
+| Every change | `npm run test:changed`: lint, typecheck, the unit tests related to the changed files, and the E2E specs for the changed code (specs that changed, specs named like a changed file, whole folders for extensions / modules / transport, and — through `scripts/spec-map.mjs` — the specs that use a changed file's test ids, labels or messages, or call the E2E hooks built on it, the strongest six per file and forty in all). It lists changed files no spec matched, and related specs it left out; add a folder with `--area <folder>` when the change can reach more. `--dry-run` shows the plan | minutes |
 | A bug fix or a feature | Its own E2E spec, written with it and **seen failing first** (discipline §8 below) — this is where tests find bugs | — |
 | Tools or operations changed | `npm run test:e2e:sweep` — every tool and operation in every orientation (`test:changed` says when) | ~30 min |
 | XNAT sign-in or access changed | `npm run test:e2e:live` — read-only against the server `XNAT_URL` names in `.env.e2e`; needs current credentials there — on an SSO-only server, a fresh alias token with `XNAT_USERNAME` set | ~1 min |

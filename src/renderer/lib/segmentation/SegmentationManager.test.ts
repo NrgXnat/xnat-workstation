@@ -82,7 +82,8 @@ const mockViewerStore = vi.hoisted(() => {
   };
 });
 
-vi.mock('../cornerstone/viewportReadyService', () => ({
+vi.mock('../cornerstone/viewportReadyService', async (importOriginal) => ({
+  ViewportNotReadyError: (await importOriginal<typeof import('../cornerstone/viewportReadyService')>()).ViewportNotReadyError,
   viewportReadyService: viewportReadyServiceMock,
 }));
 
@@ -451,6 +452,85 @@ describe('SegmentationManager', () => {
     expect(useSegmentationStore.getState().dicomTypeBySegmentationId['rt-new']).toBe('RTSTRUCT');
   });
 
+  it('drops an overlay quietly when its panel moves on while it loads', async () => {
+    const manager = new SegmentationManager();
+    seedViewerPanelContext();
+    const deps = makeDeps();
+    manager.initialize(deps);
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    viewportReadyServiceMock.whenReady.mockImplementationOnce(async () => {
+      viewportReadyServiceMock.getEpoch.mockReturnValue(2);
+      throw new Error('[viewportReadyService] Stale epoch for panel_0: waited on epoch 1, now at 2');
+    });
+
+    try {
+      await manager.requestShowOverlaysForSourceScan('panel_0', '10', [
+        { type: 'SEG', scanId: '3010', sessionId: 'SESS1', label: 'Liver' },
+      ]);
+
+      expect(error).not.toHaveBeenCalledWith(expect.stringContaining('Failed to load overlay'), expect.anything());
+      expect(useSegmentationManagerStore.getState().loadStatus['3010']).toBe('idle');
+      expect(segmentationServiceMock.loadDicomSeg).not.toHaveBeenCalled();
+    } finally {
+      viewportReadyServiceMock.getEpoch.mockReturnValue(1);
+      error.mockRestore();
+    }
+  });
+
+  it('an early stop leaves none of the overlays it had not reached marked loading, so they load next time', async () => {
+    const manager = new SegmentationManager();
+    seedViewerPanelContext();
+    // The panel moves on while the first overlay downloads.
+    manager.initialize(makeDeps({
+      downloadScanFile: vi.fn(async () => {
+        viewportReadyServiceMock.getEpoch.mockReturnValue(2);
+        return new ArrayBuffer(8);
+      }),
+    }));
+
+    try {
+      await manager.requestShowOverlaysForSourceScan('panel_0', '10', [
+        { type: 'SEG', scanId: '3010', sessionId: 'SESS1', label: 'Liver' },
+        { type: 'SEG', scanId: '3011', sessionId: 'SESS1', label: 'Spleen' },
+      ]);
+
+      const status = useSegmentationManagerStore.getState().loadStatus;
+      expect(status['3010']).toBe('idle');
+      expect(status['3011']).toBe('idle');
+    } finally {
+      viewportReadyServiceMock.getEpoch.mockReturnValue(1);
+    }
+  });
+
+  it('a viewport that will not become ready ends the wait: an error when it failed, quietly when its panel was unmounted', async () => {
+    const { ViewportNotReadyError } = await vi.importActual<typeof import('../cornerstone/viewportReadyService')>('../cornerstone/viewportReadyService');
+    const manager = new SegmentationManager();
+    seedViewerPanelContext();
+    manager.initialize(makeDeps());
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      viewportReadyServiceMock.whenReady.mockRejectedValue(new ViewportNotReadyError('create failed', false));
+      await manager.requestShowOverlaysForSourceScan('panel_0', '10', [
+        { type: 'SEG', scanId: '3010', sessionId: 'SESS1', label: 'Liver' },
+      ]);
+      expect(useSegmentationManagerStore.getState().loadStatus['3010']).toBe('error');
+
+      error.mockClear();
+      viewportReadyServiceMock.whenReady.mockRejectedValue(new ViewportNotReadyError('panel unmounted', true));
+      await manager.requestShowOverlaysForSourceScan('panel_0', '10', [
+        { type: 'SEG', scanId: '3012', sessionId: 'SESS1', label: 'Kidney' },
+        { type: 'SEG', scanId: '3013', sessionId: 'SESS1', label: 'Lung' },
+      ]);
+      const status = useSegmentationManagerStore.getState().loadStatus;
+      expect(status['3012']).toBe('idle');
+      expect(status['3013']).toBe('idle');
+      expect(error).not.toHaveBeenCalledWith(expect.stringContaining('Failed to load overlay'), expect.anything());
+    } finally {
+      viewportReadyServiceMock.whenReady.mockImplementation(async () => undefined);
+      error.mockRestore();
+    }
+  });
+
   it('loads overlays for a source scan, tracks status, applies default visibility, and clears active edit context', async () => {
     const manager = new SegmentationManager();
     seedViewerPanelContext();
@@ -486,6 +566,8 @@ describe('SegmentationManager', () => {
     );
 
     expect(deps.downloadScanFile).toHaveBeenCalledTimes(2);
+    // A large series can take minutes to load; the overlay waits for it without a timeout.
+    expect(viewportReadyServiceMock.whenReady).toHaveBeenCalledWith('panel_0', expect.any(Number), null);
     expect(segmentationServiceMock.loadDicomSeg).toHaveBeenCalledTimes(1);
     expect(rtStructServiceMock.parseRtStruct).toHaveBeenCalledTimes(1);
     expect(rtStructServiceMock.loadRtStructAsContours).toHaveBeenCalledTimes(1);

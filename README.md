@@ -32,7 +32,9 @@ What it does, in brief:
 - **Save to XNAT** with conflict detection, local autosave and crash recovery, checkpoints and
   approval.
 - **Find data** in an XNAT browser with filters, thumbnails, pinned items and recent sessions,
-  and hanging protocols; or open local DICOM files.
+  and hanging protocols; open a session straight from a web page with an
+  `xnat-workstation://` link ([how links work](docs/open-from-link.md)); or open local DICOM
+  files.
 - **Extend** with sandboxed algorithm **modules** and, in editions that include them,
   **extensions**.
 

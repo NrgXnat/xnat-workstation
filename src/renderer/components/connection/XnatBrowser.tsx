@@ -29,6 +29,7 @@ import { isPinned } from '../../lib/pinnedItems';
 // eslint-disable-next-line no-restricted-imports -- BOUNDARY-DEBT: pre-rewrite legacy, removed during annotation rebuild (R1–R3)
 import { dicomwebLoader } from '../../lib/cornerstone/dicomwebLoader';
 import { pLimit } from '../../lib/util/pLimit';
+import { downloadDerivedScanFile } from '../../lib/xnat/scanApi';
 import {
   useSessionDerivedIndexStore,
   isDerivedScan,
@@ -186,7 +187,7 @@ function ExternalLinkIcon() {
 
 function Spinner() {
   return (
-    <div className="flex items-center justify-center py-8">
+    <div data-testid="xnat-browser-loading" className="flex items-center justify-center py-8">
       <svg className="animate-spin h-5 w-5 text-zinc-500" viewBox="0 0 24 24" fill="none">
         <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="3" className="opacity-25" />
         <path d="M4 12a8 8 0 018-8" stroke="currentColor" strokeWidth="3" strokeLinecap="round" className="opacity-75" />
@@ -313,25 +314,25 @@ export default function XnatBrowser({
   const connection = useConnectionStore((s) => s.connection);
   const pins = pinnedItemsProp ?? [];
   const serverUrl = connection?.serverUrl ?? '';
-  const normalizedServerUrl = serverUrl.replace(/\/$/, '');
+  const webUrl = (connection?.webUrl ?? serverUrl).replace(/\/$/, '');
 
   const buildXnatEntityUrl = useCallback(
     (type: 'project' | 'subject' | 'session', ids: { projectId?: string; subjectId?: string; sessionId?: string }) => {
-      if (!normalizedServerUrl) return null;
+      if (!webUrl) return null;
 
       if (type === 'project' && ids.projectId) {
-        return `${normalizedServerUrl}/data/projects/${encodeURIComponent(ids.projectId)}?format=html`;
+        return `${webUrl}/data/projects/${encodeURIComponent(ids.projectId)}?format=html`;
       }
       if (type === 'subject' && ids.projectId && ids.subjectId) {
-        return `${normalizedServerUrl}/data/projects/${encodeURIComponent(ids.projectId)}/subjects/${encodeURIComponent(ids.subjectId)}?format=html`;
+        return `${webUrl}/data/projects/${encodeURIComponent(ids.projectId)}/subjects/${encodeURIComponent(ids.subjectId)}?format=html`;
       }
       if (type === 'session' && ids.sessionId) {
-        return `${normalizedServerUrl}/data/experiments/${encodeURIComponent(ids.sessionId)}?format=html`;
+        return `${webUrl}/data/experiments/${encodeURIComponent(ids.sessionId)}?format=html`;
       }
 
       return null;
     },
-    [normalizedServerUrl],
+    [webUrl],
   );
 
   const openXnatEntity = useCallback(async (url: string | null) => {
@@ -364,19 +365,6 @@ export default function XnatBrowser({
     [openXnatEntity],
   );
 
-  const downloadDerivedScanFile = useCallback(async (sessionId: string, scanId: string) => {
-    const result = await window.electronAPI.xnat.downloadScanFile(sessionId, scanId);
-    if (!result.ok || !result.data) {
-      throw new Error(result.error || 'Failed to download scan file');
-    }
-    const binaryString = atob(result.data);
-    const bytes = new Uint8Array(binaryString.length);
-    for (let i = 0; i < binaryString.length; i++) {
-      bytes[i] = binaryString.charCodeAt(i);
-    }
-    return bytes.buffer;
-  }, []);
-
   const maybeResolveSessionAssociations = useCallback(
     (sessionId: string, sessionScans: XnatScan[]) => {
       if (!sessionScans.some((scan) => isDerivedScan(scan))) return;
@@ -399,7 +387,7 @@ export default function XnatBrowser({
           }
         });
     },
-    [downloadDerivedScanFile, resolveAssociationsForSession, resolvedSessionIds],
+    [resolveAssociationsForSession, resolvedSessionIds],
   );
 
   // ─── Navigate-to Handler ───────────────────────────────────────
@@ -474,8 +462,10 @@ export default function XnatBrowser({
     }
 
     doNavigate(navigateTo);
+  // Only a new target navigates: the session load resets the derived index, which changes
+  // maybeResolveSessionAssociations, and re-running then would open the session again.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [navigateTo, maybeResolveSessionAssociations]);
+  }, [navigateTo]);
 
   // Clear search when level changes
   useEffect(() => {
@@ -981,7 +971,7 @@ export default function XnatBrowser({
   return (
     <div data-testid="xnat-browser" data-level={level} className="h-full flex flex-col">
       {/* Breadcrumb */}
-      <div className="flex items-center gap-1 px-3 py-2 text-xs text-zinc-400 border-b border-zinc-800 bg-zinc-900/50 shrink-0 flex-wrap min-h-[36px]">
+      <div data-testid="xnat-browser-breadcrumb" className="flex items-center gap-1 px-3 py-2 text-xs text-zinc-400 border-b border-zinc-800 bg-zinc-900/50 shrink-0 flex-wrap min-h-[36px]">
         <button
           onClick={goToProjects}
           className={`hover:text-zinc-200 transition-colors ${level === 'projects' ? 'text-zinc-200 font-medium' : ''}`}
@@ -1098,7 +1088,7 @@ export default function XnatBrowser({
       )}
 
       {/* Content */}
-      <div className="flex-1 overflow-y-auto min-h-0">
+      <div data-testid="xnat-browser-list" className="flex-1 overflow-y-auto min-h-0">
         {loading ? (
           <Spinner />
         ) : (
@@ -1110,7 +1100,7 @@ export default function XnatBrowser({
                   <div className="flex items-start gap-2.5">
                     <ProjectIcon />
                     <div className="min-w-0">
-                      <div className="text-sm text-zinc-200 font-medium truncate">{p.name}</div>
+                      <div data-testid="xnat-browser-item-name" className="text-sm text-zinc-200 font-medium truncate">{p.name}</div>
                       {p.description && (
                         <div className="text-xs text-zinc-500 truncate mt-0.5">{p.description}</div>
                       )}
@@ -1162,7 +1152,7 @@ export default function XnatBrowser({
                     <div className="flex items-start gap-2.5">
                       <SubjectIcon />
                       <div className="min-w-0">
-                        <div className="text-sm text-zinc-200 font-medium truncate">{s.label}</div>
+                        <div data-testid="xnat-browser-item-name" className="text-sm text-zinc-200 font-medium truncate">{s.label}</div>
                         <div className="text-[11px] text-zinc-600 tabular-nums">
                           {modSummary || (s.sessionCount != null ? `${s.sessionCount} sessions` : '')}
                         </div>
@@ -1203,7 +1193,7 @@ export default function XnatBrowser({
 
             {level === 'sessions' && (
               filteredSessions.length === 0 ? (
-                <div className="flex items-center justify-center py-8 text-zinc-600 text-xs">
+                <div data-testid="xnat-browser-empty" className="flex items-center justify-center py-8 text-zinc-600 text-xs">
                   {q ? `No sessions matching "${search}"` : 'No sessions found'}
                 </div>
               ) : (
@@ -1220,6 +1210,7 @@ export default function XnatBrowser({
                       <div key={session.id}>
                         <div
                           onClick={() => toggleSessionExpanded(session)}
+                          data-testid="xnat-browser-item"
                           className="w-full text-left px-3 py-2.5 hover:bg-zinc-800/50 transition-colors cursor-pointer flex items-start gap-2 group"
                           role="button"
                           tabIndex={0}
@@ -1241,7 +1232,7 @@ export default function XnatBrowser({
                           </svg>
                           <SessionIcon />
                           <div className="min-w-0 flex-1">
-                            <div className="text-sm text-zinc-200 font-medium truncate">
+                            <div data-testid="xnat-browser-item-name" className="text-sm text-zinc-200 font-medium truncate">
                               {session.label}
                             </div>
                             <div className="text-[11px] text-zinc-600 tabular-nums flex items-center gap-1.5">
@@ -1295,6 +1286,8 @@ export default function XnatBrowser({
                                       return (
                                         <button
                                           key={scan.id}
+                                          data-testid="xnat-browser-scan"
+                                          data-scan-id={scan.id}
                                           ref={registerThumbVisibilityTarget(`${session.id}/${scan.id}`)}
                                           onClick={(e) => loadScanForSession(session, scan, { openInMpr: e.shiftKey })}
                                           draggable
@@ -1348,6 +1341,8 @@ export default function XnatBrowser({
                                       return (
                                         <button
                                           key={scan.id}
+                                          data-testid="xnat-browser-scan"
+                                          data-scan-id={scan.id}
                                           onClick={(e) => loadScanForSession(session, scan, { openInMpr: e.shiftKey })}
                                           draggable
                                           onDragStart={(e) => handleScanDragStart(e, session, scan)}
@@ -1396,7 +1391,7 @@ export default function XnatBrowser({
             {level === 'scans' && (
               scanViewMode === 'grid' ? (
                 filteredScans.length === 0 ? (
-                  <div className="flex items-center justify-center py-8 text-zinc-600 text-xs">
+                  <div data-testid="xnat-browser-empty" className="flex items-center justify-center py-8 text-zinc-600 text-xs">
                     {q ? `No scans matching "${search}"` : 'No scans found'}
                   </div>
                 ) : (
@@ -1408,6 +1403,8 @@ export default function XnatBrowser({
                       return (
                         <button
                           key={s.id}
+                          data-testid="xnat-browser-scan"
+                          data-scan-id={s.id}
                           ref={selectedSession ? registerThumbVisibilityTarget(`${selectedSession.id}/${s.id}`) : undefined}
                           onClick={(e) => selectScan(s, e)}
                           draggable
@@ -1527,7 +1524,7 @@ interface ItemListProps<T> {
 function ItemList<T>({ items, renderItem, renderAction, onSelect, onItemDragStart, emptyMessage }: ItemListProps<T>) {
   if (items.length === 0) {
     return (
-      <div className="flex items-center justify-center py-8 text-zinc-600 text-xs">
+      <div data-testid="xnat-browser-empty" className="flex items-center justify-center py-8 text-zinc-600 text-xs">
         {emptyMessage}
       </div>
     );
@@ -1541,6 +1538,7 @@ function ItemList<T>({ items, renderItem, renderAction, onSelect, onItemDragStar
           onClick={(e) => onSelect(item, e)}
           draggable={Boolean(onItemDragStart)}
           onDragStart={onItemDragStart ? (e) => onItemDragStart(item, e) : undefined}
+          data-testid="xnat-browser-item"
           className="w-full text-left px-3 py-2.5 hover:bg-zinc-800/50 transition-colors cursor-pointer flex items-center group"
           role="button"
           tabIndex={0}
