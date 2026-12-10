@@ -183,7 +183,7 @@ async function signInWithBrowser(config: SignInConfig, issOptional: boolean): Pr
     tokenEndpoint: config.tokenEndpoint,
     revocationEndpoint: config.revocationEndpoint,
     clientId: config.clientId,
-    storeKey: `${config.issuer} ${config.clientId} ${config.apiUrl}`,
+    storeKey: `${config.issuer} ${config.clientId} ${config.apiUrl} ${config.resource}`,
     resource: config.resource,
   };
   const deps: OidcSessionDeps = {

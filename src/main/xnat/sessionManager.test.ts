@@ -694,6 +694,46 @@ describe('sessionManager browser sign-in', () => {
       expect(mocks.authorizeInBrowser).toHaveBeenCalledTimes(1);
     });
 
+    it('keeps a separate stored sign-in for each server URL with the same provider, client, and API URL', async () => {
+      const { readFileSync } = await import('fs');
+      const path = await import('path');
+      const WEB = 'https://xnat-web.example.org';
+      // The token endpoint answers a refresh with the refresh token it was sent.
+      mocks.fetch.mockImplementation(async (url: string, init?: RequestInit) => {
+        if (url !== config.tokenEndpoint) return new Response('', { status: 200 });
+        const rt = new URLSearchParams(String(init?.body)).get('refresh_token');
+        return new Response(JSON.stringify({ access_token: `AT-${rt}`, refresh_token: rt, expires_in: 300 }), { status: 200 });
+      });
+      const refreshes = () => mocks.fetch.mock.calls
+        .filter(([url]) => url === config.tokenEndpoint)
+        .map(([, init]) => Object.fromEntries(['refresh_token', 'resource'].map((k) => [k, new URLSearchParams(String((init as RequestInit).body)).get(k)])));
+      const restart = async () => { vi.resetModules(); return import('./sessionManager'); };
+
+      // A second URL for the same XNAT: same issuer, client and API URL. It signs in through the browser.
+      mocks.discoverSignIn.mockResolvedValue({ ...config, resource: WEB });
+      mocks.authorizeInBrowser.mockResolvedValue({ accessToken: 'AT-web', refreshToken: 'RT-web', expiresIn: 300 });
+      await expect((await restart()).browserLogin(WEB, { confirmedProvider: config.issuer })).resolves.toMatchObject({ success: true });
+      expect(mocks.authorizeInBrowser).toHaveBeenCalledTimes(2);
+      expect(refreshes()).toEqual([]);
+
+      const stored = JSON.parse(readFileSync(path.join(mocks.keychain.userData, 'sign-in-tokens.json'), 'utf8'));
+      expect(Object.keys(stored).sort()).toEqual([
+        `${config.issuer} ${config.clientId} ${config.apiUrl} ${config.resource}`,
+        `${config.issuer} ${config.clientId} ${config.apiUrl} ${WEB}`,
+      ].sort());
+
+      // Each restores its own.
+      mocks.discoverSignIn.mockResolvedValue(config);
+      await expect((await restart()).browserLogin(config.resource)).resolves.toMatchObject({ success: true });
+      mocks.discoverSignIn.mockResolvedValue({ ...config, resource: WEB });
+      await expect((await restart()).browserLogin(WEB)).resolves.toMatchObject({ success: true });
+      expect(mocks.authorizeInBrowser).toHaveBeenCalledTimes(2);
+      expect(refreshes()).toEqual([
+        { refresh_token: 'RT1', resource: config.resource },
+        { refresh_token: 'RT-web', resource: WEB },
+      ]);
+    });
+
     it('revokes it when XNAT turns the restored sign-in down', async () => {
       mocks.usernameResponses.push(new mocks.XnatAuthError('401 Unauthorized'));
       vi.resetModules();

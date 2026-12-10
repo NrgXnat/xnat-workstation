@@ -80,7 +80,7 @@ export interface OidcSessionConfig {
   tokenEndpoint: string;
   revocationEndpoint?: string;
   clientId: string;
-  /** Identifies the stored refresh token: issuer, client and API URL. */
+  /** Identifies the stored refresh token: issuer, client, API URL, and the server URL the user opened. */
   storeKey: string;
   /** The server URL the user opened (the RFC 9728 resource): sent as `resource` on refresh, and see `audienceMismatch`. */
   resource: string;
