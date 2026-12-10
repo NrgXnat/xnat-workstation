@@ -48,9 +48,11 @@ export async function handleOpenLink(link: OpenLinkRequest): Promise<void> {
 
   const signOut = current ? `\n\nOpening it signs you out of ${current}.` : '';
   if (!isRecentServer(link.server)) {
+    // The host leads: the rest of a URL can be made to read like another server's name.
+    const host = new URL(link.server).host;
     const open = await showConfirmDialog({
-      title: `Open a session from ${link.server}?`,
-      message: `You have not connected to ${link.server} before. Open the session only if you trust this server.${signOut}`,
+      title: `Open a session from ${host}?`,
+      message: `You have not connected to ${host} before (${link.server}). Open the session only if you trust this server.${signOut}`,
       confirmLabel: 'Open',
     });
     if (!open) return;
