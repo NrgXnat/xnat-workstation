@@ -25,10 +25,10 @@ From the keyboard, **1**, **2**, **3** and **4** switch to 1×1, 1×2, 2×1 and 
 Viewports keep the scans they already show when you add more; the new ones start empty. When
 you go back to fewer viewports, the ones at the end are closed, without asking.
 
-> **Save before you close a viewport.** Changing to a smaller layout does not ask about unsaved
-> annotations on the scans it closes. They stay counted in the Annotations side panel's unsaved
-> indicator for the moment — save them from there straight away (chapter 9) — but in testing,
-> opening another scan afterwards discarded them without asking.
+> **Unsaved work on a closed viewport.** Changing to a smaller layout does not ask about unsaved
+> annotations on the scans it closes. They are not lost: they stay counted in the Annotations
+> side panel's unsaved indicator, where you can save them (chapter 9), and the next time you open
+> a scan the app asks what to do with them (chapter 7). Saving first is simplest.
 
 **Hanging** on the toolbar lays out several scans of the session at once by a standard
 arrangement — see [chapter 4](04-finding-and-opening-images.md#opening-a-scan).

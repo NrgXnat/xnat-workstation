@@ -142,5 +142,5 @@ view and normally does not ask.
 > its scan was opened into a second viewport, although it stayed in view. Choosing **Cancel**
 > is safe.
 
-Changing to a smaller layout does **not** ask — see the warning in
-[chapter 6](06-layouts-and-mpr.md#choosing-a-layout).
+Changing to a smaller layout does not ask straight away; the question comes with the next scan
+you open — see [chapter 6](06-layouts-and-mpr.md#choosing-a-layout).
