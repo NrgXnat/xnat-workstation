@@ -214,6 +214,23 @@ describe('SettingsModal', () => {
     }
   });
 
+  it('Settings › Hotkeys names actions in words, grouped — never by their internal ids', () => {
+    render(<SettingsModal open onClose={() => {}} />);
+    const select = screen.getByRole('combobox') as HTMLSelectElement;
+    const optionText = (value: string) =>
+      Array.from(select.options).find((o) => o.value === value)?.textContent ?? '';
+
+    expect(optionText('tool.labelmapEditWithContour')).toContain('Contour Fill');
+    expect(optionText('panel.toggleSegmentation')).toBe('Annotations panel');
+    expect(optionText('preset.wl.0')).toContain('Soft Tissue');
+    for (const o of Array.from(select.options)) {
+      expect(o.textContent).not.toMatch(/Preset Wl|Tool Labelmap|Panel Toggle|\./);
+    }
+    const groups = Array.from(select.querySelectorAll('optgroup')).map((g) => g.label);
+    expect(groups).toEqual(expect.arrayContaining(['Navigation', 'Viewport', 'Layout', 'Tools', 'Annotation', 'Edit', 'Panels', 'Window presets']));
+    expect(optionText('preset.wl.0') && select.querySelector('optgroup[label="Window presets"] option[value="preset.wl.0"]')).toBeTruthy();
+  });
+
   it('handles override rows with missing first binding safely', async () => {
     const user = userEvent.setup();
     usePreferencesStore.setState({
