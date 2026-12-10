@@ -112,6 +112,12 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y dicom3tools xvfb
 
+      # Ubuntu 24.04 runners forbid unprivileged user namespaces (AppArmor), which Chromium's
+      # sandbox needs when Electron runs from node_modules (its chrome-sandbox is not setuid
+      # there). Without this Electron exits at once: "Process failed to launch!".
+      - name: Allow Chromium's sandbox
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
       # --max-failures=0: report every failure, not just the first (the config stops at one).
       - name: Run offline E2E
         env:
