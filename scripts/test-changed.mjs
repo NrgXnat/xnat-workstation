@@ -10,6 +10,8 @@
  *   npm run test:changed -- --base <c>~1 --head <c> --dry-run   # what one past commit would run
  *   npm run test:changed -- --area annotations --area tools   # add whole spec folders
  *   npm run test:changed -- --no-build    # E2E against the existing dist/
+ *   node scripts/test-changed.mjs --base <ref> --head HEAD --list-out plan.json
+ *                                         # write the E2E choice as JSON and stop (CI: e2e.yml)
  *
  * The base: on a branch, where it left origin/main; on main, the upstream (unpushed commits).
  * Uncommitted and untracked files always count.
@@ -139,6 +141,12 @@ if (unmatched.length) {
 if (changed.some((f) => SWEEP.test(f))) console.log('  Operations or tools changed: the sweep may be worth a run (npm run test:e2e:sweep, ~30 min).');
 if (changed.some((f) => LIVE.test(f))) console.log('  XNAT sign-in or access changed: the live specs may be worth a run (npm run test:e2e:live; needs current credentials in .env.e2e).');
 if (changed.some((f) => /^electron-builder\.config\.js$|scripts\/(build|test)-edition/.test(f))) console.log('  Packaging changed: npm run test:edition checks the packaged app.');
+const [listOut] = values('--list-out');
+if (listOut) {
+  // For CI (scripts/e2e-ci-plan.mjs): { harness: true } means the whole offline suite.
+  fs.writeFileSync(listOut, JSON.stringify({ harness, specs: [...picked].map((s) => s.split(path.sep).join('/')) }, null, 2));
+  process.exit(0);
+}
 if (flag('--dry-run')) process.exit(0);
 
 // ── Run ─────────────────────────────────────────────────────────────────────────────────────

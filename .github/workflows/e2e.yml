@@ -1,10 +1,15 @@
 name: E2E
 
 # The offline E2E suite (Playwright projects smoke + app) on a GPU-less runner: Xvfb for the
-# display, SwiftShader for WebGL2 and WebGPU. Four shards run side by side on one build.
+# display, SwiftShader for WebGL2 and WebGPU.
 #
-#   - Runs on pull requests and codex/** pushes that change code (a docs-only change reports and
-#     stops, as ci.yml does), on every push to main, and by hand.
+#   - Pull requests: only the specs the change touches — the same choice `npm run test:changed`
+#     makes locally (scripts/e2e-ci-plan.mjs). A change to the E2E harness itself runs the whole
+#     suite; a docs-only change, or one no spec covers, runs nothing. Up to ten specs take one
+#     runner, more take up to four.
+#   - The whole suite: nightly on main, and by hand (Actions › E2E › Run workflow), on four
+#     runners. Not on every push to main: the pull request already ran what the change touches,
+#     and a full run there repeated ~25 minutes of work per merge.
 #   - Not run here: the sweep (project sweep, ~30 min; release:check runs it), the live specs
 #     (project auth: they need XNAT credentials, which never go to CI), and the specs tagged
 #     @webgpu. Those use Region's grow-cut, which needs a 1.99 GB GPU buffer; SwiftShader's
@@ -17,8 +22,9 @@ on:
   pull_request:
   push:
     branches:
-      - main
       - 'codex/**'
+  schedule:
+    - cron: '17 7 * * *' # nightly, 07:17 UTC
   workflow_dispatch:
 
 permissions:
@@ -37,7 +43,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     outputs:
-      run: ${{ steps.plan.outputs.mode != 'skip' }}
+      run: ${{ steps.plan.outputs.mode != 'skip' && steps.specs.outputs.count != '0' }}
+      matrix: ${{ steps.specs.outputs.matrix }}
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -61,16 +68,33 @@ jobs:
           node-version: '20'
           cache: npm
 
-      - name: Install dependencies
+      # Which specs, on how many runners. The whole suite for the nightly and manual runs, and
+      # for a change the classification above runs everything for (dependencies, the test setup,
+      # the workflows); otherwise the specs the change touches.
+      - name: Choose specs
+        id: specs
         if: steps.plan.outputs.mode != 'skip'
+        shell: bash
+        env:
+          MODE: ${{ steps.plan.outputs.mode }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ "$MODE" = full ]; then
+            node scripts/e2e-ci-plan.mjs full | tee -a "$GITHUB_OUTPUT"
+          else
+            node scripts/e2e-ci-plan.mjs changed --base "${PR_BASE:-$(git merge-base HEAD origin/main)}" | tee -a "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install dependencies
+        if: steps.plan.outputs.mode != 'skip' && steps.specs.outputs.count != '0'
         run: npm ci
 
       - name: Build application
-        if: steps.plan.outputs.mode != 'skip'
+        if: steps.plan.outputs.mode != 'skip' && steps.specs.outputs.count != '0'
         run: npm run build
 
       - name: Upload build
-        if: steps.plan.outputs.mode != 'skip'
+        if: steps.plan.outputs.mode != 'skip' && steps.specs.outputs.count != '0'
         uses: actions/upload-artifact@v4
         with:
           name: e2e-dist
@@ -78,7 +102,7 @@ jobs:
           retention-days: 1
 
   e2e:
-    name: E2E (offline ${{ matrix.shard }}/4)
+    name: E2E (offline ${{ matrix.shard }}/${{ matrix.of }})
     needs: build
     if: needs.build.outputs.run == 'true'
     runs-on: ubuntu-latest
@@ -86,7 +110,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        include: ${{ fromJSON(needs.build.outputs.matrix) }}
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -119,6 +143,7 @@ jobs:
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
 
       # --max-failures=0: report every failure, not just the first (the config stops at one).
+      # The runner's spec files come from the plan (scripts/e2e-ci-plan.mjs), dealt round-robin.
       - name: Run offline E2E
         env:
           DCIODVFY_BIN: /usr/bin/dciodvfy
@@ -131,7 +156,7 @@ jobs:
         run: >-
           xvfb-run -a -s "-screen 0 1920x1080x24"
           npx playwright test --config playwright.config.ts --project=smoke --project=app
-          --grep-invert @webgpu --shard=${{ matrix.shard }}/4 --max-failures=0
+          --grep-invert @webgpu --max-failures=0 ${{ matrix.files }}
 
       - name: Upload report
         if: failure()
