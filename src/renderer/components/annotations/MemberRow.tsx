@@ -233,7 +233,7 @@ export default function MemberRow(props: MemberRowProps) {
         </span>
       )}
       {differentFor && (
-        <span className="flex items-center gap-0.5 text-[8px] text-zinc-500" title="Different frame of reference — not viewable here (A2d)">
+        <span className="flex items-center gap-0.5 text-[8px] text-zinc-500" title="Different frame of reference — not viewable here">
           <svg viewBox="0 0 16 16" width={11} height={11} fill="none" stroke="currentColor" strokeWidth={1.3}>
             <circle cx="8" cy="8" r="5" /><path d="M4.5 4.5l7 7" />
           </svg>

@@ -267,7 +267,7 @@ export const SEG_OPERATIONS: Array<{ id: 'cleanup' | 'interpolate' | 'propagate'
   { id: 'propagate', group: 'Fill in', label: 'Propagate', title: 'Grow the segment from the slice on screen into its neighbours, following the image' },
   { id: 'interpolate', group: 'Fill in', label: 'Interpolate', title: 'Fill empty slices between painted ones: every gap, the slice on screen, or between anchors A and B' },
   { id: 'seeded', group: 'Segment', label: 'Seeded segmentation', title: 'Paint seeds of the segments and the Background, then solve in 3D: Fast GrowCut, Graph Cut or multi-label graph cut' },
-  { id: 'regionCompetition', group: 'Segment', label: 'Region competition', title: 'Let the segments and the Background compete for voxels by intensity and smoothness, starting from the segmentation as it is (SegWorks\' Chan-Vese)' },
+  { id: 'regionCompetition', group: 'Segment', label: 'Region competition', title: 'Let the segments and the Background compete for voxels by intensity and smoothness, starting from the segmentation as it is (a Chan-Vese active-contour method)' },
   { id: 'qc3d', group: 'Check', label: '3D QC', title: 'Check the segmentation in 3D beside the slice: surfaces, a component report with strays and specks, jump to and delete components, 3D scissor' },
 ];
 
