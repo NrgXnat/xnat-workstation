@@ -1004,7 +1004,13 @@ export class XnatClient {
     if (files.length === 0) return null;
 
     const uri = files[0].uri;
-    const fileUrl = uri.startsWith('http')
+    // A listing names files on this server. An absolute URI anywhere else is never fetched:
+    // the request would carry this session's credentials (a bearer token among them) there.
+    if (/^[a-z][a-z0-9+.-]*:/i.test(uri) && !uri.startsWith(`${this.baseUrl}/`)) {
+      console.warn(`[xnatClient] getScanVersionToken: file URI for scan ${scanId} is not on this server; version unknown`);
+      return null;
+    }
+    const fileUrl = uri.startsWith(`${this.baseUrl}/`)
       ? uri
       : `${this.baseUrl}${uri.startsWith('/') ? '' : '/'}${uri}`;
     try {

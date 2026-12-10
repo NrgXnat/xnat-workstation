@@ -19,6 +19,8 @@ const mocks = vi.hoisted(() => {
 const ipcMainMock = createIpcMainMock();
 
 vi.mock('electron', () => ({ app: mocks.app, ipcMain: ipcMainMock.ipcMain }));
+// A packaged app's edition record (testHarness.ts): an ordinary edition, not a test edition.
+vi.mock('./ipc/moduleHandlers', () => ({ currentEdition: () => null }));
 
 const LINK = `xnat-workstation://open?server=${encodeURIComponent('https://xnat.example.org/')}&project=P1&session=XNAT_E1&scan=4`;
 const REQUEST = { server: 'https://xnat.example.org', project: 'P1', session: 'XNAT_E1', scan: '4' };
@@ -91,6 +93,18 @@ describe('main/openLink', () => {
     const { mod, host } = await load();
     mod.initOpenLinks(host);
     expect(mocks.app.setAsDefaultProtocolClient).not.toHaveBeenCalled();
+  });
+
+  it('a packaged app that is not a test edition ignores E2E_TESTING and registers', async () => {
+    process.env.E2E_TESTING = '1';
+    (mocks.app as { isPackaged?: boolean }).isPackaged = true;
+    try {
+      const { mod, host } = await load();
+      mod.initOpenLinks(host);
+      expect(mocks.app.setAsDefaultProtocolClient).toHaveBeenCalled();
+    } finally {
+      delete (mocks.app as { isPackaged?: boolean }).isPackaged;
+    }
   });
 
   it('macOS: a link that arrives before ready is held for the renderer, without touching a window', async () => {
