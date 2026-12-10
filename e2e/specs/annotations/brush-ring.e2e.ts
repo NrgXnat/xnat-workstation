@@ -118,3 +118,15 @@ test('brush size is world millimetres, and the UI does not call it pixels', asyn
     'the control must not label a world-millimetre value as pixels',
   ).toHaveCount(0);
 });
+
+test('Settings labels the default brush size in millimetres too, not pixels', async ({ page }) => {
+  // The toolbox says "5 mm"; the default in Settings › Annotation is the same world-space
+  // radius (applyPreferences → setBrushSize), so it must not be labelled pixels there.
+  await loadFixture(page, 'ct-axial-300', 'panel_0');
+  await page.getByRole('button', { name: 'Open settings' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'Annotation', exact: true }).click();
+  const row = dialog.getByText('Default brush size', { exact: true }).locator('..');
+  await expect(row).toContainText(/\d+\s*mm/);
+  await expect(row.getByText(/\d+\s*px/), 'a world-millimetre value must not be labelled pixels').toHaveCount(0);
+});
