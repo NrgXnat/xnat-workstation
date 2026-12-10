@@ -724,7 +724,7 @@ export default function App() {
     handleTogglePin,
     handleBookmarkNavigate,
     handlePromoteRecent,
-  } = useBookmarks(connection?.serverUrl, showBrowser, setShowBrowser);
+  } = useBookmarks(connection?.serverUrl, connection?.username, showBrowser, setShowBrowser);
 
   const recordLoadedOverlay = useCallback((
     projectId: string,
@@ -1577,9 +1577,9 @@ export default function App() {
     useViewerStore.getState().setPanelSubjectLabel(targetPanel, context.subjectLabel ?? context.subjectId);
 
     // Remember this session for "Load Recent" on next visit
-    const serverUrl = useConnectionStore.getState().connection?.serverUrl;
-    if (serverUrl) {
-      saveRecentSessionUtil(serverUrl, {
+    const conn = useConnectionStore.getState().connection;
+    if (conn?.serverUrl && conn.username) {
+      saveRecentSessionUtil({ serverUrl: conn.serverUrl, username: conn.username }, {
         projectId: context.projectId,
         projectName: context.projectName ?? context.projectId,
         subjectId: context.subjectId,
@@ -2494,9 +2494,9 @@ export default function App() {
         }
 
         // Remember this session for "Load Recent" on next visit
-        const serverUrl = useConnectionStore.getState().connection?.serverUrl;
-        if (serverUrl) {
-          saveRecentSessionUtil(serverUrl, {
+        const conn = useConnectionStore.getState().connection;
+        if (conn?.serverUrl && conn.username) {
+          saveRecentSessionUtil({ serverUrl: conn.serverUrl, username: conn.username }, {
             projectId: context.projectId,
             projectName: context.projectName ?? context.projectId,
             subjectId: context.subjectId,
