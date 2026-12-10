@@ -182,10 +182,14 @@ test('a module whose process dies ends the run with the reason — it does not h
   await installDirect(electronApp, buildPackage('crash', manifest('org.e2e.crash'), `
     export async function run(input, api) { api.log('about to crash'); await new Promise(() => {}); }`));
   const pending = run(page, 'org.e2e.crash');
-  // Kill the module's (hidden) process, as an out-of-memory would.
+  // Kill the module's (hidden) process, as an out-of-memory would: the OS kills it outright
+  // (SIGKILL). Not webContents.forcefullyCrashRenderer(): on a Linux CI runner the sandboxed
+  // renderer logged "Crashing because hung" and then stayed alive, so no process ever ended.
   await expect.poll(() => electronApp.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().filter((w) => !w.isVisible() && w.webContents.getURL().startsWith('xnat-module://')).length)).toBe(1);
   await electronApp.evaluate(({ BrowserWindow }) => {
-    for (const w of BrowserWindow.getAllWindows()) if (w.webContents.getURL().startsWith('xnat-module://')) w.webContents.forcefullyCrashRenderer();
+    for (const w of BrowserWindow.getAllWindows()) {
+      if (w.webContents.getURL().startsWith('xnat-module://')) process.kill(w.webContents.getOSProcessId(), 'SIGKILL');
+    }
   });
   const r = await pending;
   expect(r.ok).toBe(false);

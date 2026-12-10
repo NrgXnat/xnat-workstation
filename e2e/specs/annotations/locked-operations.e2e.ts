@@ -63,10 +63,28 @@ async function structureWithContour(page: Page) {
 
 const lockRow = (row: Locator) => row.getByRole('button', { name: 'Toggle lock' }).click();
 
+/**
+ * A drawing gesture is refused, and warned about, as it starts (on the press), and the warning
+ * leaves by itself after ~3 s — which a slow gesture can outlast (it did on a GPU-less CI
+ * runner), so the warning is gone before the gesture ends. For a gesture, start watching before
+ * it: `const warned = watchLockWarning(page)`, then `expectLockWarning(page, warned)`.
+ */
+function watchLockWarning(page: Page): Promise<unknown> {
+  return page.waitForFunction(
+    () => /locked/i.test(document.querySelector('[data-testid="viewport-toast"]')?.textContent ?? ''),
+    null,
+    { timeout: 20_000, polling: 'raf' },
+  );
+}
+
 /** The warning names the lock, then leaves by itself after ~3 s. */
-async function expectLockWarning(page: Page) {
-  await expect(toast(page), 'a lock warning appears in the viewport').toBeVisible({ timeout: 3_000 });
-  await expect(toast(page)).toContainText(/locked/i);
+async function expectLockWarning(page: Page, warned?: Promise<unknown>) {
+  if (warned) {
+    await warned; // it appeared, naming the lock, while the gesture ran
+  } else {
+    await expect(toast(page), 'a lock warning appears in the viewport').toBeVisible({ timeout: 3_000 });
+    await expect(toast(page)).toContainText(/locked/i);
+  }
   await expect(toast(page), 'and goes away by itself').toBeHidden({ timeout: 5_000 });
 }
 
@@ -114,8 +132,9 @@ test('pasting into a locked ROI pastes nothing, and warns', async ({ page }) => 
 test('drawing into a locked ROI draws nothing, and warns', async ({ page }) => {
   const { panel } = await structureWithContour(page);
   await lockRow(panel.locator('[data-testid^="member-row-"]').first());
+  const warned = watchLockWarning(page);
   await loop(page, 0.7, 0.3);
-  await expectLockWarning(page);
+  await expectLockWarning(page, warned);
   expect((await e2e(page)).total, 'no new contour').toBe(1);
 });
 
@@ -131,11 +150,12 @@ test('dragging a locked ROI\'s contour with a drawing tool does not edit it, eve
   const before = await shapes(page);
 
   // Grab the locked contour's edge and drag it outward.
+  const warned = watchLockWarning(page);
   await page.mouse.move(c.cx + c.r, c.cy);
   await page.mouse.down();
   await page.mouse.move(c.cx + c.r * 1.8, c.cy, { steps: 10 });
   await page.mouse.up();
-  await expectLockWarning(page);
+  await expectLockWarning(page, warned);
   expect(await shapes(page), 'the locked contour is unchanged').toEqual(before);
 });
 
@@ -186,11 +206,12 @@ test('the Sculptor does not reshape a locked ROI\'s contour, even with another R
   const before = await shapes(page);
 
   // Push into the locked contour from inside it.
+  const warned = watchLockWarning(page);
   await page.mouse.move(c.cx, c.cy);
   await page.mouse.down();
   await page.mouse.move(c.cx + c.r * 1.3, c.cy, { steps: 12 });
   await page.mouse.up();
-  await expectLockWarning(page);
+  await expectLockWarning(page, warned);
   expect(await shapes(page), 'the locked contour is unchanged').toEqual(before);
 });
 
@@ -200,11 +221,12 @@ test('dragging a locked ROI\'s contour with Select does not move it, and warns',
   await toolbox.getByRole('button', { name: 'Select', exact: true }).click();
   await lockRow(panel.locator('[data-testid^="member-row-"]').first());
   const before = await shapes(page);
+  const warned = watchLockWarning(page);
   await page.mouse.move(c.cx + c.r, c.cy);
   await page.mouse.down();
   await page.mouse.move(c.cx + c.r + 40, c.cy + 25, { steps: 10 });
   await page.mouse.up();
-  await expectLockWarning(page);
+  await expectLockWarning(page, warned);
   expect(await shapes(page), 'the locked contour did not move').toEqual(before);
 });
 
@@ -235,11 +257,12 @@ test('dragging a locked segment\'s island with Select does not move it, and warn
   };
   const before = await boxOf();
 
+  const warned = watchLockWarning(page);
   await page.mouse.move(inside.x, inside.y);
   await page.mouse.down();
   await page.mouse.move(inside.x + 60, inside.y, { steps: 10 });
   await page.mouse.up();
-  await expectLockWarning(page);
+  await expectLockWarning(page, warned);
   const after = await boxOf();
   expect(Math.round(after.x - before.x), 'the locked island did not move').toBe(0);
 });

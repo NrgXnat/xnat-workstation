@@ -54,7 +54,7 @@ test('switching between brush variants never leaves a second cursor behind', asy
   }
 });
 
-test('a usable tool never shows a forbidden cursor', async ({ page }) => {
+test('a usable tool never shows a forbidden cursor', { tag: '@webgpu' }, async ({ page }) => {
   await loadFixture(page, 'ct-axial-300', 'panel_0');
   await page.evaluate(() => (window as unknown as Win).__XNAT_E2E__.resetUnifiedSegmentations());
   const panel = page.locator('[data-testid="annotations-side-panel"]');
