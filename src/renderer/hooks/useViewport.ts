@@ -88,6 +88,11 @@ export function useViewport({
           const orient = metadataService.getNativeOrientation(s.currentImageId);
           if (orient) store.setPanelNativeOrientation(panelId, orient);
         }
+        // The rest of the overlay is series-level (read above from any source id),
+        // but Slice Location is per slice: re-read it on every image/camera change.
+        useMetadataStore
+          .getState()
+          ._updateSliceLocation(panelId, metadataService.getSliceLocation(s.sliceImageId, s.slicePositionMm));
       }
       if (kind === 'init' && s.width != null && s.height != null) {
         store._updateImageDimensions(panelId, s.width, s.height);
