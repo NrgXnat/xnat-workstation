@@ -147,7 +147,7 @@ the app has finished — and the nightly run's flaky list is the place to find t
 against a live server there are no retries.
 
 The mock XNAT transport (`installMockXnatTransport`) has autosave **off** unless a spec asks for
-`{ autosave: true }`: its 10-second timer saves on its own schedule, and a spec that does not test
+`{ autosave: true }`: its timer saves on its own schedule, and a spec that does not test
 autosave should not race it.
 
 Three things stay out of it:

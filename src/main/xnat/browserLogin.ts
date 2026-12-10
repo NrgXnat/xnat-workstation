@@ -130,6 +130,31 @@ export interface BrowserLoginResult {
   csrfToken: string | null;
 }
 
+/** What a refused certificate means, by Chromium's error name (net_error_list.h). */
+const CERTIFICATE_PROBLEMS: Record<string, string> = {
+  ERR_CERT_AUTHORITY_INVALID: 'is not from an authority this computer trusts (it may be self-signed)',
+  ERR_CERT_DATE_INVALID: "has expired or is not valid yet (also check this computer's date and time)",
+  ERR_CERT_COMMON_NAME_INVALID: 'was issued for a different address',
+  ERR_CERT_REVOKED: 'has been revoked',
+  ERR_CERT_WEAK_KEY: 'uses a key too weak to trust',
+  ERR_CERT_WEAK_SIGNATURE_ALGORITHM: 'uses a signature too weak to trust',
+};
+
+/**
+ * The error to show when XNAT's login page cannot be loaded. A certificate the computer does
+ * not trust is said in words, with Chromium's error name kept at the end for whoever has to fix
+ * the server; anything else keeps the network error as it was.
+ */
+export function describeLoadFailure(host: string, message: string): string {
+  const code = /\b(ERR_(?:CERT_[A-Z_]+|SSL_[A-Z_]+|BAD_SSL_CLIENT_AUTH_CERT))\b/.exec(message)?.[1];
+  if (!code) return `Failed to load login page: ${message}`;
+  const problem = CERTIFICATE_PROBLEMS[code] ?? 'could not be verified';
+  return (
+    `Could not connect securely to ${host}: its security certificate ${problem}, so the app did not connect. ` +
+    `Check the server address; if it is right, contact your XNAT administrator. (${code})`
+  );
+}
+
 /**
  * Open a BrowserWindow to the XNAT login page and wait for the user to authenticate.
  *
@@ -375,7 +400,7 @@ export async function openBrowserLogin(
         loginWindow.show();
       }
     }).catch((err) => {
-      finish(null, new Error(`Failed to load login page: ${err.message}`));
+      finish(null, new Error(describeLoadFailure(parsedUrl.host, err.message)));
     });
   });
 }

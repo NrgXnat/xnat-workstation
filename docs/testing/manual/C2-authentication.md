@@ -110,13 +110,18 @@ Auto:   `LoginForm.test.tsx` (normalisation), `src/shared/openLink.test.ts` (`sa
 Pre:    A server with a self-signed, expired or mismatched certificate.
 Steps:  1. Sign in to it.
         2. If the operating system offers a way to trust the certificate, do **not** use it.
-Expect: 1. Sign-in is refused: a red message under the field, starting **Failed to load login
-           page:** and naming a certificate error (`ERR_CERT_…`). No login window shows the
-           server's page, and the app offers no way to continue anyway.
-Notes:  Record the exact message. It is a raw network error; whether that is understandable
-        enough is for the release owner to judge (the plan asks for "an understandable message").
-Auto:   manual-only: certificate handling is Chromium's, and the suite has no bad-certificate
-        server.
+Expect: 1. Sign-in is refused. A red message under the field reads **Could not connect securely
+           to** *host* **: its security certificate** *what is wrong with it* **, so the app did
+           not connect. Check the server address; if it is right, contact your XNAT
+           administrator.** followed by the error's name in brackets (for example
+           `(ERR_CERT_AUTHORITY_INVALID)`). *What is wrong* matches the certificate: **is not from
+           an authority this computer trusts (it may be self-signed)**, **has expired or is not
+           valid yet**, or **was issued for a different address**. No login window shows the
+           server's page, the app offers no way to continue anyway, and **Sign In with XNAT** can
+           be clicked again.
+Auto:   e2e `signin/untrusted-certificate` (a self-signed certificate); `browserLogin.test.ts`
+        (each kind of certificate error). Manual for an expired and a mismatched certificate on a
+        real server.
 
 ### C2-08  Session ends while idle, with unsaved work
 Pre:    Signed in through the **login window**. A session open with a new Segmentation, a few
@@ -148,7 +153,8 @@ Expect: 1. The save fails visibly (the row does not show as saved). The app retu
 Auto:   manual-only: the timing needs a real server (see the plan's G3 for automating it).
 
 ### C2-10  Sign out, then another user signs in
-Pre:    Signed in as user A, a session open with a saved annotation and an unsaved one.
+Pre:    Signed in as user A, with a project pinned (its **Pin** button in the XNAT browser)
+        and a session open with a saved annotation and an unsaved one.
 Steps:  1. Click **Disconnect from XNAT**.
         2. In the **Unsaved Annotations** dialog, click **Cancel**.
         3. Disconnect again; click **Discard**; in **Discard Unsaved Annotations**, click
@@ -160,15 +166,12 @@ Expect: 1. The **Unsaved Annotations** dialog offers **Save Draft**, **Discard**
         2. Still signed in; the work is as it was.
         3. The login screen.
         4. None of A's images or annotations are visible, and the XNAT browser lists only B's
-           projects. If B can see a bookmark of A's (below), opening a session B cannot access
-           shows none of its images; record the message.
-        5. A is offered the draft.
-Notes:  **Bookmarks** and recent sessions are kept per server, not per user, so B sees the
-        entries A made on that server (their labels, not their data). Record what B sees;
-        whether that is acceptable on a shared computer is an open question for the release
-        owner, not a failure of this case.
-Auto:   e2e `transport/sign-out-unsaved` (dialog, Cancel / Esc / backdrop);
-        `confirmDisconnect` unit tests. Manual for a real second user.
+           projects. The bookmarks button (the star) has the tooltip **No pinned or recent items**: A's
+           bookmarks and recent sessions are A's alone.
+        5. A is offered the draft, and A's bookmarks and recent sessions are back.
+Auto:   e2e `transport/sign-out-unsaved` (dialog, Cancel / Esc / backdrop),
+        `signin/bookmarks-per-user` (bookmarks per user, against a stand-in server);
+        `confirmDisconnect` and `pinnedItems` unit tests. Manual for a real second user.
 
 ### C2-11  Browser sign-in  🖥
 Pre:    Fresh profile. A server that offers browser sign-in, its provider on the server's own

@@ -110,11 +110,17 @@ declare global {
       getViewportType: (panelId: string) => string | null;
       /** Viewport ids a segmentation is currently attached to (FoR-eligibility outcome). */
       getSegmentationViewportIds: (segmentationId: string) => string[];
-      /** Transport (mocked-XNAT) harness: wire the saveQueue to an in-memory mock + enable autosave. */
-      /** Save through a mock XNAT. Autosave is OFF unless `autosave: true`: its 10 s timer saves
+      /** Transport (mocked-XNAT) harness: wire the saveQueue to an in-memory mock. Autosave is OFF unless `autosave: true`. */
+      /** Save through a mock XNAT. Autosave is OFF unless `autosave: true`: its timer saves
        *  on its own schedule, and a spec racing it fails on a slow (software-rendered) runner.
        *  Only specs that test autosave itself, or save through its queue, opt in. */
       installMockXnatTransport: (opts?: { autosave?: boolean }) => void;
+      /**
+       * Autosave to XNAT, on its own (installMockXnatTransport leaves it off unless asked). Autosave
+       * clears an unsaved mark a few seconds after the edit, so on a slow runner the mark is gone
+       * before a spec looks, and a wrong one can vanish unseen.
+       */
+      setXnatAutosaveEnabled: (enabled: boolean) => void;
       /** Read a container's transportStore entry (phase/errorKind/versionToken) or null. */
       getTransportEntry: (containerId: string) => { phase: string; errorKind?: string; versionToken?: string } | null;
       /** Inject a save conflict: bump the mock server's version so the next save is stale (H5). */
@@ -764,6 +770,7 @@ export function installRendererE2eHooks(): void {
         await discardLocalAndReload(_transportSvc, containerId, (t) => api?.getVersion(t) ?? Promise.resolve(null));
       });
     },
+    setXnatAutosaveEnabled: (enabled: boolean) => segmentationService.setXnatAutosaveEnabled(enabled),
     getTransportEntry: (containerId: string) => {
       const e = useTransportStore.getState().entries[containerId];
       return e ? { phase: e.phase, errorKind: e.errorKind, versionToken: e.versionToken } : null;

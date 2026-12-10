@@ -283,6 +283,35 @@ describe('openBrowserLogin', () => {
     );
   });
 
+  it('says in words when the login page is refused for its certificate, keeping the error name', async () => {
+    const { openBrowserLogin } = await import('./browserLogin');
+    mocks.setNextLoadUrlError(new Error("ERR_CERT_AUTHORITY_INVALID (-202) loading 'https://xnat.example/app/template/Login.vm'"));
+
+    await expect(openBrowserLogin('https://xnat.example')).rejects.toThrow(
+      'Could not connect securely to xnat.example: its security certificate is not from an authority this computer trusts (it may be self-signed), so the app did not connect. Check the server address; if it is right, contact your XNAT administrator. (ERR_CERT_AUTHORITY_INVALID)',
+    );
+  });
+
+  it.each([
+    ['ERR_CERT_DATE_INVALID (-201)', 'has expired or is not valid yet', 'ERR_CERT_DATE_INVALID'],
+    ['ERR_CERT_COMMON_NAME_INVALID (-200)', 'was issued for a different address', 'ERR_CERT_COMMON_NAME_INVALID'],
+    ['ERR_CERT_SOMETHING_NEW (-299)', 'could not be verified', 'ERR_CERT_SOMETHING_NEW'],
+    ['ERR_SSL_PROTOCOL_ERROR (-107)', 'could not be verified', 'ERR_SSL_PROTOCOL_ERROR'],
+  ])('describes %s', async (raw, problem, code) => {
+    const { describeLoadFailure } = await import('./browserLogin');
+    const message = describeLoadFailure('xnat.example:8443', `${raw} loading 'https://xnat.example:8443/'`);
+    expect(message).toContain('Could not connect securely to xnat.example:8443');
+    expect(message).toContain(problem);
+    expect(message.endsWith(`(${code})`)).toBe(true);
+  });
+
+  it('keeps other load errors as they were', async () => {
+    const { describeLoadFailure } = await import('./browserLogin');
+    expect(describeLoadFailure('xnat.example', 'ERR_NAME_NOT_RESOLVED (-105)')).toBe(
+      'Failed to load login page: ERR_NAME_NOT_RESOLVED (-105)',
+    );
+  });
+
   it('rejects when login times out without authenticated cookie rotation', async () => {
     vi.useFakeTimers();
     const { openBrowserLogin } = await import('./browserLogin');
