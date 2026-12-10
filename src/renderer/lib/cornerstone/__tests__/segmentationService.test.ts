@@ -573,4 +573,81 @@ describe('segmentationService', () => {
       }
     });
   });
+  describe('dirty-tracking scope (an edit marks only the container it changed)', () => {
+    const dirty = () => Object.keys(useSegmentationManagerStore.getState().dirtySegIds).sort();
+    const contour = (uid: string, segmentationId: string, polyline: number[][]) => ({
+      annotationUID: uid,
+      metadata: { toolName: 'PlanarFreehandContourSegmentationTool' },
+      data: { contour: { polyline, closed: true }, segmentation: { segmentationId, segmentIndex: 1 } },
+    });
+
+    function setupStructure() {
+      cs.setSegmentations([
+        {
+          segmentationId: 'rt-1',
+          label: 'Structure 1',
+          segments: { 1: { label: 'Tumor' } },
+          representationData: { Contour: { annotationUIDsMap: new Map([[1, new Set(['c-1'])]]) } },
+        },
+      ]);
+      const ann = contour('c-1', 'rt-1', [[1, 1, 1], [3, 1, 1], [2, 4, 1]]);
+      cs.setAnnotations([ann]);
+      segmentationService.initialize();
+      return ann;
+    }
+
+    it('a contour re-render with unchanged geometry does not mark its Structure', () => {
+      setupStructure();
+      // First sight records the geometry (and, with no record to compare, counts as a change).
+      cs.eventTarget.dispatch(Events.SEGMENTATION_DATA_MODIFIED, { segmentationId: 'rt-1' });
+      useSegmentationManagerStore.getState().clearDirty('rt-1');
+
+      // A brush stroke elsewhere invalidates the contour; its re-render relays again.
+      cs.eventTarget.dispatch(Events.SEGMENTATION_DATA_MODIFIED, { segmentationId: 'rt-1' });
+      expect(dirty()).toEqual([]);
+    });
+
+    it('a relay after the contour actually moved still marks its Structure', async () => {
+      const ann = setupStructure();
+      cs.eventTarget.dispatch(Events.SEGMENTATION_DATA_MODIFIED, { segmentationId: 'rt-1' });
+      useSegmentationManagerStore.getState().clearDirty('rt-1');
+      await Promise.resolve(); // past the per-task cache
+
+      ann.data.contour.polyline[0] = [1.5, 1, 1];
+      cs.eventTarget.dispatch(Events.SEGMENTATION_DATA_MODIFIED, { segmentationId: 'rt-1' });
+      expect(dirty()).toEqual(['rt-1']);
+    });
+
+    it('a contour annotation event marks the Structure it belongs to, not the active container', () => {
+      setupStructure();
+      useSegmentationStore.setState({ activeSegmentationId: 'other-seg' });
+      cs.eventTarget.dispatch(Events.ANNOTATION_COMPLETED, {
+        annotation: contour('c-1', 'rt-1', [[1, 1, 1], [3, 1, 1], [2, 4, 1]]),
+      });
+      expect(dirty()).toEqual(['rt-1']);
+    });
+
+    it('a measurement event never marks the active Structure', () => {
+      setupStructure();
+      useSegmentationStore.setState({ activeSegmentationId: 'rt-1' });
+      cs.eventTarget.dispatch(Events.ANNOTATION_COMPLETED, {
+        annotation: { annotationUID: 'len-1', metadata: { toolName: 'Length' }, data: { handles: { points: [[0, 0, 0], [5, 0, 0]] } } },
+      });
+      expect(dirty()).toEqual([]);
+    });
+
+    it('StatsUpdated on an unchanged contour is not an edit; StatsUpdated with moved geometry is', () => {
+      const ann = setupStructure();
+      cs.eventTarget.dispatch(Events.ANNOTATION_COMPLETED, { annotation: ann });
+      useSegmentationManagerStore.getState().clearDirty('rt-1');
+
+      cs.eventTarget.dispatch(Events.ANNOTATION_MODIFIED, { annotation: ann, changeType: 'StatsUpdated' });
+      expect(dirty()).toEqual([]);
+
+      // Spline and live-wire report real edits as StatsUpdated: those move the geometry.
+      ann.data.contour.polyline[1] = [4, 1, 1];
+      cs.eventTarget.dispatch(Events.ANNOTATION_MODIFIED, { annotation: ann, changeType: 'StatsUpdated' });
+      expect(dirty()).toEqual(['rt-1']);
+    });
+  });
 });

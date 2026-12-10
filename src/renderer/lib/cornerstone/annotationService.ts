@@ -226,8 +226,13 @@ function syncAnnotations(): void {
  */
 function markSrContainerDirty(evt: Event): void {
   try {
-    const ann = (evt as CustomEvent<{ annotation?: { annotationUID?: string; metadata?: { toolName?: string } } }>)
-      .detail?.annotation;
+    const detail = (evt as CustomEvent<{ annotation?: { annotationUID?: string; metadata?: { toolName?: string } }; changeType?: string }>)
+      .detail;
+    // Statistics recomputed after a re-render are not an edit: a brush stroke on a
+    // Segmentation invalidates every annotation on the scan, and each measurement then
+    // reports fresh stats. Moving a measurement reports HandlesUpdated / Completed.
+    if (detail?.changeType === 'StatsUpdated') return;
+    const ann = detail?.annotation;
     const uid = ann?.annotationUID;
     const toolName = ann?.metadata?.toolName ?? '';
     if (!uid || !(toolName in CS_NAME_TO_TOOL_NAME)) return;
