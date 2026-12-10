@@ -41,7 +41,7 @@ export default function PanelHeader({ canCreate, unsavedCount, onCreate, onRevie
             disabled={!canCreate}
             onClick={() => onCreate(kind)}
             aria-label={title}
-            title={canCreate ? title : `${title} — load a scan in the active viewport first (D7.6)`}
+            title={canCreate ? title : `${title} — load a scan in the active viewport first`}
             className={`px-1 flex items-center gap-0.5 ${canCreate ? enabledClass : 'text-zinc-700 cursor-not-allowed'}`}
           >
             <PlusGlyph size={9} />

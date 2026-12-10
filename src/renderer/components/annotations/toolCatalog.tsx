@@ -101,7 +101,7 @@ const SEG_TOOLS: ToolDef[] = [
   { id: 'contourFill', group: 'shape', label: 'Contour Fill', title: 'Draw a boundary — freehand, spline or live wire — and the area it encloses joins the segment (O)', needs: ['contourDraw'], icon: S(<path d="M4 8c0-3 8-3 8 0s-8 3-8 0z" fill="currentColor" fillOpacity={0.25} />) },
   { id: 'levelTrace', group: 'smart', label: 'Level Trace', title: 'Click a structure: the connected region of similar intensity is previewed; ⏎ adds it', needs: ['semiAuto'], icon: S(<><path d="M3 9c1-4 9-5 10-1s-6 6-9 3" /><circle cx="8" cy="8" r="1" fill="currentColor" stroke="none" /></>) },
   { id: 'smartBrush', group: 'paint', label: 'Smart Brush', title: 'Paint only the tissue under the brush — it does not spill across boundaries', needs: ['semiAuto'], icon: S(<><circle cx="8" cy="8" r="4" /><path d="M8 4v8" strokeDasharray="1.5 1" /></>) },
-  { id: 'roiLimit', group: 'smart', label: 'ROI limit', title: 'Drag a rectangle that Level Trace, Random Walker and Cleanup stay inside', needs: ['semiAuto'], icon: S(<rect x="3" y="4" width="10" height="8" rx="1" strokeDasharray="2 1.3" />) },
+  { id: 'roiLimit', group: 'smart', label: 'ROI limit', title: 'Drag a rectangle that Level Trace, the operations and modules stay inside', needs: ['semiAuto'], icon: S(<rect x="3" y="4" width="10" height="8" rx="1" strokeDasharray="2 1.3" />) },
   { ...SELECT_TOOL, group: 'general' },
 ];
 
@@ -267,7 +267,7 @@ export const SEG_OPERATIONS: Array<{ id: 'cleanup' | 'interpolate' | 'propagate'
   { id: 'propagate', group: 'Fill in', label: 'Propagate', title: 'Grow the segment from the slice on screen into its neighbours, following the image' },
   { id: 'interpolate', group: 'Fill in', label: 'Interpolate', title: 'Fill empty slices between painted ones: every gap, the slice on screen, or between anchors A and B' },
   { id: 'seeded', group: 'Segment', label: 'Seeded segmentation', title: 'Paint seeds of the segments and the Background, then solve in 3D: Fast GrowCut, Graph Cut or multi-label graph cut' },
-  { id: 'regionCompetition', group: 'Segment', label: 'Region competition', title: 'Let the segments and the Background compete for voxels by intensity and smoothness, starting from the segmentation as it is (SegWorks\' Chan-Vese)' },
+  { id: 'regionCompetition', group: 'Segment', label: 'Region competition', title: 'Let the segments and the Background compete for voxels by intensity and smoothness, starting from the segmentation as it is (a Chan-Vese active-contour method)' },
   { id: 'qc3d', group: 'Check', label: '3D QC', title: 'Check the segmentation in 3D beside the slice: surfaces, a component report with strays and specks, jump to and delete components, 3D scissor' },
 ];
 

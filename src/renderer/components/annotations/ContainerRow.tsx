@@ -54,9 +54,6 @@ export interface ContainerRowProps {
    */
   capturing?: boolean;
   capturedDraft?: string | null;
-  autoEdit?: boolean;
-  /** Called once after a freshly-created row enters edit mode (clears the pending flag). */
-  onEditConsumed?: () => void;
   /** Called when the inline name edit is accepted (Enter/blur), NOT on Esc-cancel. */
   onCommitName?: () => void;
   onToggleExpand: () => void;
@@ -97,7 +94,7 @@ export interface ContainerRowProps {
 }
 
 export default function ContainerRow(props: ContainerRowProps) {
-  const { container, expanded, transport, onResolveConflict, crossPanelCount, capturing, capturedDraft, autoEdit, onEditConsumed, onCommitName, onToggleExpand, onActivate, onApproveToggle, onAddMember, onSave, onKebab, onDelete, onRename, onSetAllVisible, onSetAllLocked, onRevert, onReviewFlythrough, labelmapOpacity, onLabelmapOpacityChange, onMeasureSegment, checkpoints, onSaveCheckpoint, onRestoreCheckpoint, onDeleteCheckpoint, onExportDicom, onExportCsv, onDeleteFromServer } = props;
+  const { container, expanded, transport, onResolveConflict, crossPanelCount, capturing, capturedDraft, onCommitName, onToggleExpand, onActivate, onApproveToggle, onAddMember, onSave, onKebab, onDelete, onRename, onSetAllVisible, onSetAllLocked, onRevert, onReviewFlythrough, labelmapOpacity, onLabelmapOpacityChange, onMeasureSegment, checkpoints, onSaveCheckpoint, onRestoreCheckpoint, onDeleteCheckpoint, onExportDicom, onExportCsv, onDeleteFromServer } = props;
   // The container has a server copy iff its source carries an XNAT scan id.
   const onServer = !!container.source?.scanId;
   const saving = transport?.phase === 'saving' || transport?.phase === 'loading';
@@ -130,10 +127,6 @@ export default function ContainerRow(props: ContainerRowProps) {
   // drew a focus ring on the label and stopped the viewport receiving scroll/shortcut
   // keys. The name is typed through the capture layer (`capturedDraft`); only a
   // deliberate double-click opens a real editor.
-  useEffect(() => {
-    if (autoEdit) onEditConsumed?.();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autoEdit]);
 
   const beginEdit = () => {
     if (approved) return; // rename blocked on approved (D7.11)

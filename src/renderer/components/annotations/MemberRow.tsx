@@ -43,9 +43,6 @@ export interface MemberRowProps {
    */
   capturing?: boolean;
   capturedDraft?: string | null;
-  autoEdit?: boolean;
-  /** Called once after a freshly-created row enters edit mode (clears the pending flag). */
-  onEditConsumed?: () => void;
   /** Settings color sequence (palette swatches offered in the color picker). */
   palette?: [number, number, number, number][];
   /** Click on the row: make this member active (the draw target). */
@@ -83,7 +80,7 @@ function hexToRgba(hex: string): [number, number, number, number] | null {
 export default function MemberRow(props: MemberRowProps) {
   const {
     member, visibility, lockState, active, provenance, eligibility = 'native',
-    sourceSeriesLabel, metric, empty, capturing, capturedDraft, autoEdit, onEditConsumed, palette, onActivate, onCycleVisibility, onToggleLock, onDelete, onRename, onCommitName, onColorChange,
+    sourceSeriesLabel, metric, empty, capturing, capturedDraft, palette, onActivate, onCycleVisibility, onToggleLock, onDelete, onRename, onCommitName, onColorChange,
   } = props;
 
   const differentFor = eligibility === 'different-for';
@@ -109,12 +106,8 @@ export default function MemberRow(props: MemberRowProps) {
       inputRef.current.select();
     }
   }, [editing]);
-  // Create does NOT open an input here any more — see ContainerRow. The name is typed
-  // through the capture layer (`capturedDraft`) with focus left on the viewport.
-  useEffect(() => {
-    if (autoEdit) onEditConsumed?.();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autoEdit]);
+  // Create and Add member do NOT open an input here — see ContainerRow. The name is
+  // typed through the capture layer (`capturedDraft`) with focus left on the viewport.
   const commit = () => {
     setEditing(false);
     const next = draft.trim();
@@ -233,7 +226,7 @@ export default function MemberRow(props: MemberRowProps) {
         </span>
       )}
       {differentFor && (
-        <span className="flex items-center gap-0.5 text-[8px] text-zinc-500" title="Different frame of reference — not viewable here (A2d)">
+        <span className="flex items-center gap-0.5 text-[8px] text-zinc-500" title="Different frame of reference — not viewable here">
           <svg viewBox="0 0 16 16" width={11} height={11} fill="none" stroke="currentColor" strokeWidth={1.3}>
             <circle cx="8" cy="8" r="5" /><path d="M4.5 4.5l7 7" />
           </svg>

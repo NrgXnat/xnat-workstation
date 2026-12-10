@@ -14,6 +14,7 @@ import { useSegmentationStore } from '../stores/segmentationStore';
 import { useUnifiedLayoutStore } from '../stores/unifiedLayoutStore';
 import { useViewerStore } from '../stores/viewerStore';
 import { closeOperation } from './operationLifecycle';
+import { requestLayout } from '../lib/app/requestLayout';
 
 export interface Qc3dRow extends Qc3dComponentRow {
   segmentIndex: number;
@@ -27,6 +28,9 @@ export interface Qc3dRow extends Qc3dComponentRow {
 
 const BUILD_KEYS: Array<keyof Qc3dSettings> = ['resolution', 'renderer', 'smoothIterations', 'thinBoost'];
 
+/** The switch into the QC layout is waiting on the leave prompt (requestLayout). */
+let qcLayoutRequestPending = false;
+
 export function useQc3dSheet() {
   const open = useOperationSheetStore((s) => s.openSheet === 'qc3d');
   const closeSheet = useOperationSheetStore((s) => s.closeSheet);
@@ -37,18 +41,38 @@ export function useQc3dSheet() {
   // Open: switch layout, watch for edits, build. Close: undo all of it.
   useEffect(() => {
     if (!open) return;
-    const layoutStore = useUnifiedLayoutStore.getState();
-    const before = layoutStore.layout;
+    let live = true;
+    const begin = () => {
+      if (!live) return;
+      qc3dService.start();
+      void qc3dService.build();
+    };
+    const before = useUnifiedLayoutStore.getState().layout;
     const source = useViewerStore.getState().activeViewportId;
     if (before.kind !== 'qc-3d') {
       useQc3dStore.getState().set({ restoreLayout: before });
       // Single and MPR panels all show panel_0's scan; only a grid panel holds its own (#100:
       // QC opened from an MPR's sagittal view showed an empty 2D view).
-      layoutStore.setLayout({ kind: 'qc-3d', source, imageSource: before.kind === 'grid' ? source : 'panel_0' });
+      // Through the leave guard: from a grid, the QC layout closes every viewport but the
+      // source, and unsaved work shown only there must not silently leave the screen.
+      qcLayoutRequestPending = true;
+      void requestLayout({ unified: { kind: 'qc-3d', source, imageSource: before.kind === 'grid' ? source : 'panel_0' } })
+        .then((outcome) => {
+          qcLayoutRequestPending = false;
+          if (outcome === 'cancel') {
+            useQc3dStore.getState().set({ restoreLayout: null });
+            if (live) useOperationSheetStore.getState().closeSheet();
+            return;
+          }
+          // Closed while the prompt was open: its cleanup found no QC layout to undo.
+          if (!live) useUnifiedLayoutStore.getState().setLayout(before);
+          else begin();
+        });
+    } else {
+      begin();
     }
-    qc3dService.start();
-    void qc3dService.build();
     return () => {
+      live = false;
       useQc3dStore.getState().set({ scissor: { ...useQc3dStore.getState().scissor, on: false } });
       qc3dService.stop();
       const restore = useQc3dStore.getState().restoreLayout;
@@ -62,7 +86,8 @@ export function useQc3dSheet() {
   useEffect(() => {
     // Read the store, not the render-time value: the open effect above may have just
     // switched to qc-3d in this same commit.
-    if (open && useUnifiedLayoutStore.getState().layout.kind !== 'qc-3d' && useQc3dStore.getState().restoreLayout) {
+    // Not while the switch INTO the QC layout is still waiting on the leave prompt.
+    if (open && !qcLayoutRequestPending && useUnifiedLayoutStore.getState().layout.kind !== 'qc-3d' && useQc3dStore.getState().restoreLayout) {
       useQc3dStore.getState().set({ restoreLayout: null });
       closeSheet();
     }

@@ -42,6 +42,7 @@ import { clearMaskSelection, getMaskSelection, selectIslandsContaining, setIslan
 import { Enums as ToolEnums } from '@cornerstonejs/tools';
 import { warnMemberLocked } from '../annotations/lockWarning';
 import { useSegmentationStore } from '../../stores/segmentationStore';
+import { useAnnotationStore } from '../../stores/annotationStore';
 import { useViewerStore } from '../../stores/viewerStore';
 import { useApprovalStore } from '../../stores/approvalStore';
 import * as sourceImageTracking from './sourceImageTracking';
@@ -154,7 +155,9 @@ function resolveViewportSpatial(viewportId: string): ViewportSpatialId | null {
  * tracked for export attribution regardless of how the container arrived.
  */
 function spatialFromSourceImages(containerId: string): ContainerSpatialId | null {
-  let imageId = sourceImageTracking.getSourceImageIds(containerId)?.[0] ?? null;
+  let imageId = containerId.startsWith('sr:')
+    ? measurementImageId(containerId)
+    : sourceImageTracking.getSourceImageIds(containerId)?.[0] ?? null;
   // A multi-layer group is a virtual id Cornerstone knows nothing about; its source
   // images are tracked on the per-segment sub-segs.
   if (!imageId && mlg.isMultiLayerGroup(containerId)) {
@@ -176,6 +179,23 @@ function spatialFromSourceImages(containerId: string): ContainerSpatialId | null
     nativeSeriesInstanceUID,
     referencedSeriesInstanceUIDs: nativeSeriesInstanceUID ? [nativeSeriesInstanceUID] : [],
   };
+}
+
+/**
+ * The image a Measurement (SR) container's measurements were drawn on — its first
+ * member's referenced image. A Measurement is not a Cornerstone segmentation and has no
+ * tracked source images; its members are Cornerstone annotations, each of which records
+ * the image it was made on.
+ */
+function measurementImageId(containerId: string): string | null {
+  const { srAffiliation } = useAnnotationStore.getState();
+  for (const [uid, owner] of Object.entries(srAffiliation)) {
+    if (owner !== containerId) continue;
+    const imageId = (csAnnotation.state.getAnnotation(uid) as { metadata?: { referencedImageId?: string } } | undefined)
+      ?.metadata?.referencedImageId;
+    if (imageId) return imageId;
+  }
+  return null;
 }
 
 /**
@@ -300,6 +320,46 @@ export function isContainerNativeToViewport(containerId: string, viewportId: str
     vspatial.seriesInstanceUID === cspatial.nativeSeriesInstanceUID ||
     cspatial.referencedSeriesInstanceUIDs.includes(vspatial.seriesInstanceUID)
   );
+}
+
+/**
+ * The candidate viewports that are showing the container's scan — for a container that
+ * reports no Cornerstone attachment, a Measurement above all, this IS where it is shown.
+ *
+ * `null` when the container's identity cannot be resolved against any of them: no
+ * opinion, which the caller must not read as "shown nowhere".
+ */
+export function nativeViewportIds(containerId: string, candidateViewportIds: string[]): string[] | null {
+  const out: string[] = [];
+  let resolved = false;
+  for (const vp of candidateViewportIds) {
+    if (!viewportHasContent(vp)) continue;
+    const native = isContainerNativeToViewport(containerId, vp);
+    if (native === null) continue;
+    resolved = true;
+    if (native) out.push(vp);
+  }
+  return resolved ? out : null;
+}
+
+/**
+ * Record a container's identity as the scan `viewportId` shows. For a container that is
+ * created EMPTY and has no images of its own to derive it from — a new Measurement set —
+ * so it is scoped to the scan it was made on from the start, rather than "no opinion"
+ * until its first measurement is drawn.
+ */
+export function recordContainerSpatialFromViewport(containerId: string, viewportId: string): void {
+  try {
+    const v = resolveViewportSpatial(viewportId);
+    if (!v?.frameOfReferenceUID || !v.seriesInstanceUID) return;
+    containerSpatial.set(containerId, {
+      frameOfReferenceUID: v.frameOfReferenceUID,
+      nativeSeriesInstanceUID: v.seriesInstanceUID,
+      referencedSeriesInstanceUIDs: [v.seriesInstanceUID],
+    });
+  } catch {
+    /* unresolved identity stays "no opinion" */
+  }
 }
 
 /**

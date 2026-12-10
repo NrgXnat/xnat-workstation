@@ -264,9 +264,6 @@ export default function AnnotationsPanel({ activeViewportId, sourceImageIds }: A
           capturedContainerDraft={panel.capturedContainerDraft}
           capturingMemberKey={panel.capturingMemberKey}
           capturedMemberDraft={panel.capturedMemberDraft}
-          autoEditContainerId={panel.autoEditContainerId}
-          autoEditMemberKey={panel.autoEditMemberKey}
-          onEditConsumed={panel.onEditConsumed}
         />
       </AnnotationsSidePanel>
       {finder}
@@ -290,8 +287,9 @@ export default function AnnotationsPanel({ activeViewportId, sourceImageIds }: A
           containerLabel={panel.conflictDialog.containerLabel}
           onKeepLocal={panel.conflictDialog.onKeepLocal}
           onDiscardLocal={panel.conflictDialog.onDiscardLocal}
-          onInspect={panel.conflictDialog.onInspect}
           onCancel={panel.conflictDialog.onCancel}
+          busy={panel.conflictDialog.busy}
+          error={panel.conflictDialog.error}
         />
       )}
       {panel.approvalDialog && (
@@ -302,6 +300,16 @@ export default function AnnotationsPanel({ activeViewportId, sourceImageIds }: A
           variant={panel.approvalDialog.variant}
           onConfirm={panel.approvalDialog.onConfirm}
           onCancel={panel.approvalDialog.onCancel}
+        />
+      )}
+      {panel.deleteLocalDialog && (
+        <ConfirmDialog
+          title={panel.deleteLocalDialog.title}
+          body={panel.deleteLocalDialog.body}
+          confirmLabel="Delete"
+          variant="danger"
+          onConfirm={panel.deleteLocalDialog.onConfirm}
+          onCancel={panel.deleteLocalDialog.onCancel}
         />
       )}
       {panel.deleteFromServerDialog && (

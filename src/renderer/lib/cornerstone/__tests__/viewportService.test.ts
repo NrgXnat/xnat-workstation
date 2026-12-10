@@ -260,7 +260,9 @@ describe('viewportService', () => {
       getNumberOfSlices: vi.fn(() => 256),
       getCurrentImageIdIndex: vi.fn(() => 50), // conflicting native API — must be ignored
       getImageIds: vi.fn(() => Array.from({ length: 21 }, (_, i) => `vol-${i}`)),
-      getCurrentImageId: vi.fn(() => 'native-should-not-win'),
+      // In the acquisition plane, the source image nearest the focal point.
+      isInAcquisitionPlane: vi.fn(() => true),
+      getCurrentImageId: vi.fn(() => 'vol-7'),
       getZoom: vi.fn(() => 1),
       getProperties: vi.fn(() => ({ voiRange: { lower: -100, upper: 300 } })),
       getImageData: vi.fn(() => ({ dimensions: [256, 256, 21] })),
@@ -270,9 +272,32 @@ describe('viewportService', () => {
     const s = viewportService.readViewportState('panel_vol');
     expect(s?.total).toBe(256); // reformatted count — NOT 21 (the bug)
     expect(s?.imageIndex).toBe(50);
-    expect(s?.currentImageId).toBe('vol-0'); // series-level metadata from source[0]
+    expect(s?.currentImageId).toBe('vol-0'); // SERIES-level metadata from source[0]
+    // ...but the slice on screen is the one under the camera, not source[0]: the
+    // overlay's "Loc:" read source[0]'s Slice Location on every slice.
+    expect(s?.sliceImageId).toBe('vol-7');
+    expect(s?.slicePositionMm).toBeNull();
     expect(s?.ww).toBe(400);
     expect(s?.wc).toBe(100);
+  });
+
+  it('readViewportState gives a reformatted plane its patient-space position, not a source image', () => {
+    const volume = {
+      type: 'ORTHOGRAPHIC',
+      getSliceIndex: vi.fn(() => 3),
+      getNumberOfSlices: vi.fn(() => 128),
+      getImageIds: vi.fn(() => ['vol-0', 'vol-1']),
+      isInAcquisitionPlane: vi.fn(() => false),
+      getCurrentImageId: vi.fn(() => 'vol-1'),
+      // Sagittal, normal pointing -x: the position is still the patient x (12.5).
+      getCamera: vi.fn(() => ({ viewPlaneNormal: [-1, 0, 0], focalPoint: [12.5, -40, 7] })),
+    };
+    cs.setViewport('panel_sag', volume as never);
+
+    const s = viewportService.readViewportState('panel_sag');
+    expect(s?.currentImageId).toBe('vol-0');
+    expect(s?.sliceImageId).toBeNull();
+    expect(s?.slicePositionMm).toBeCloseTo(12.5);
   });
 
   it('readViewportState reads the stack API for STACK viewports', () => {
@@ -291,6 +316,7 @@ describe('viewportService', () => {
     expect(s?.total).toBe(10);
     expect(s?.imageIndex).toBe(5);
     expect(s?.currentImageId).toBe('stk-5');
+    expect(s?.sliceImageId).toBe('stk-5');
     expect(s?.zoom).toBe(200);
   });
   it("destroying a viewport clears its epoch's ready mark until the viewport is made again", async () => {

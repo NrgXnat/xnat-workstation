@@ -43,4 +43,9 @@ describe('useMetadataStore', () => {
     expect(useMetadataStore.getState().overlays.panel_0).toBeUndefined();
     expect(useMetadataStore.getState().overlays.panel_1?.patientId).toBe('P-200');
   });
+  it('updates only the slice location, keeping the series-level fields', () => {
+    useMetadataStore.getState()._updateOverlay('panel_0', OVERLAY);
+    useMetadataStore.getState()._updateSliceLocation('panel_0', '12.50');
+    expect(useMetadataStore.getState().overlays.panel_0).toEqual({ ...OVERLAY, sliceLocation: '12.50' });
+  });
 });
