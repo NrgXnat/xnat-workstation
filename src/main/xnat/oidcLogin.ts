@@ -81,9 +81,12 @@ export interface LoopbackListener {
 /**
  * Listen on 127.0.0.1 at a random port for exactly one `/callback` request, check it with
  * `read`, answer with a short page and close. Rejects on timeout or when `signal` aborts.
+ * A callback that `isOurs` turns down (another state) is answered 400 and does not end the wait:
+ * any local process can reach the port, and must not be able to cancel the sign-in.
  */
 export async function startLoopbackListener(opts: {
   read: (params: URLSearchParams) => string;
+  isOurs?: (params: URLSearchParams) => boolean;
   timeoutMs: number;
   signal?: AbortSignal;
 }): Promise<LoopbackListener> {
@@ -123,6 +126,11 @@ export async function startLoopbackListener(opts: {
       res.writeHead(404, { 'Content-Type': 'text/plain' }).end('Not found');
       return;
     }
+    if (opts.isOurs && !opts.isOurs(url.searchParams)) {
+      res.writeHead(400, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Connection': 'close' })
+        .end(page('Not this sign-in', 'This response is not for the sign-in XNAT Workstation is waiting for.'));
+      return;
+    }
     let result: string;
     try {
       result = opts.read(url.searchParams);
@@ -160,6 +168,9 @@ export function postForm(fetchFn: FetchLike, url: string, form: Record<string, s
     method: 'POST',
     credentials: 'omit',
     cache: 'no-store',
+    // A token or revocation endpoint never redirects; following one would resend the code,
+    // the PKCE verifier or the refresh token to wherever it pointed.
+    redirect: 'error',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
     body: new URLSearchParams(form).toString(),
   });
@@ -179,6 +190,7 @@ export async function authorizeInBrowser(
   const state = randomBytes(16).toString('base64url');
   const listener = await startLoopbackListener({
     read: (params) => readCallback(params, { state, issuer: config.issuer, issRequired: config.issRequired }),
+    isOurs: (params) => params.get('state') === state,
     timeoutMs: deps.timeoutMs ?? BROWSER_LOGIN_TIMEOUT_MS,
     signal: deps.signal,
   });

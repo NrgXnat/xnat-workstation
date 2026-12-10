@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { IPC } from '../../shared/ipcChannels';
+import { mkdtempSync } from 'fs';
+import { tmpdir } from 'os';
+import * as path from 'path';
 
 const mocks = vi.hoisted(() => {
   const clientInstances: any[] = [];
@@ -60,7 +63,8 @@ const mocks = vi.hoisted(() => {
   };
 });
 
-vi.mock('./oidcDiscovery', () => ({
+vi.mock('./oidcDiscovery', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./oidcDiscovery')>()),
   discoverSignIn: mocks.discoverSignIn,
 }));
 
@@ -390,6 +394,8 @@ describe('sessionManager browser sign-in', () => {
     mocks.clientInstances.length = 0;
     mocks.usernameResponses.length = 0;
     mocks.discoverSignIn.mockResolvedValue(config);
+    // A fresh profile per test: the sign-in providers the user accepted are remembered there.
+    mocks.keychain.userData = mkdtempSync(path.join(tmpdir(), 'session-manager-test-'));
     mocks.authorizeInBrowser.mockResolvedValue({ accessToken: 'AT1', refreshToken: 'RT1', expiresIn: 300 });
     mocks.openBrowserLogin.mockResolvedValue({ jsessionId: 'j', username: 'dan', serverCookies: [], csrfToken: null });
     vi.useFakeTimers();
@@ -420,6 +426,62 @@ describe('sessionManager browser sign-in', () => {
     beforeSendHandler({ url: 'https://xnat-api.example.org/data/files/1.dcm', requestHeaders: { Cookie: 'JSESSIONID=x' } }, cb);
     await vi.advanceTimersByTimeAsync(0);
     expect(cb).toHaveBeenCalledWith({ requestHeaders: { Authorization: 'Bearer AT1', 'User-Agent': 'XNATWorkstation/test' } });
+  });
+
+  it('asks before signing in through a provider on another domain, and remembers the answer', async () => {
+    const elsewhere = { ...config, issuer: 'https://login.other.example', authorizationEndpoint: 'https://login.other.example/auth' };
+    mocks.discoverSignIn.mockResolvedValue(elsewhere);
+    vi.resetModules();
+    const sessionManager = await import('./sessionManager');
+
+    const asked = await sessionManager.browserLogin('https://xnat.example.org');
+    expect(asked).toEqual({
+      success: false,
+      confirmProvider: {
+        server: 'https://xnat.example.org',
+        serverHost: 'xnat.example.org',
+        provider: 'https://login.other.example',
+        providerHost: 'login.other.example',
+      },
+    });
+    expect(mocks.authorizeInBrowser).not.toHaveBeenCalled();
+    expect(mocks.clientInstances).toHaveLength(0);
+
+    const signedIn = await sessionManager.browserLogin('https://xnat.example.org', { confirmedProvider: 'https://login.other.example' });
+    expect(signedIn.success).toBe(true);
+    await sessionManager.logout();
+
+    // Accepted once, the pairing needs no question; a server that then changes provider asks again.
+    expect((await sessionManager.browserLogin('https://xnat.example.org')).success).toBe(true);
+    await sessionManager.logout();
+    mocks.discoverSignIn.mockResolvedValue({ ...elsewhere, issuer: 'https://login.third.example' });
+    expect(await sessionManager.browserLogin('https://xnat.example.org')).toMatchObject({
+      success: false,
+      confirmProvider: { providerHost: 'login.third.example', previousProviderHost: 'login.other.example' },
+    });
+  });
+
+  it('a request that leaves the XNAT API loses the token, from the first request on (redirects keep headers)', async () => {
+    vi.resetModules();
+    const sessionManager = await import('./sessionManager');
+    mocks.usernameResponses.push(new Error('stop after the first request'));
+
+    await sessionManager.browserLogin('https://xnat.example.org');
+
+    // Installed before the username request, for every URL, and removed when sign-in fails.
+    expect(mocks.onBeforeSendHeaders).toHaveBeenCalledWith({ urls: ['*://*/*'] }, expect.any(Function));
+    expect(mocks.onHeadersReceived).toHaveBeenCalledWith({ urls: ['https://xnat-api.example.org/*'] }, expect.any(Function));
+    const beforeSendHandler = mocks.onBeforeSendHeaders.mock.calls[0][1];
+    const cb = vi.fn();
+    beforeSendHandler({ url: 'http://elsewhere.example/landed', requestHeaders: { authorization: 'Bearer AT1', Accept: '*/*' } }, cb);
+    beforeSendHandler({ url: 'https://xnat-api.example.org.evil/x', requestHeaders: { Authorization: 'Bearer AT1' } }, cb);
+    beforeSendHandler({ url: 'https://updates.example/feed', requestHeaders: { Authorization: 'Basic dXNlcg==' } }, cb);
+    expect(cb.mock.calls).toEqual([
+      [{ requestHeaders: { Accept: '*/*' } }],
+      [{ requestHeaders: {} }],
+      [{ requestHeaders: { Authorization: 'Basic dXNlcg==' } }],
+    ]);
+    expect(mocks.onBeforeSendHeaders).toHaveBeenLastCalledWith(null);
   });
 
   it('refreshes an expired token before a renderer request uses it', async () => {

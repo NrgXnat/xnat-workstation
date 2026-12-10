@@ -23,7 +23,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   platform: process.platform,
 
   xnat: {
-    browserLogin: (serverUrl: string, options?: { useLoginWindow?: boolean }) =>
+    browserLogin: (serverUrl: string, options?: { useLoginWindow?: boolean; confirmedProvider?: string }) =>
       ipcRenderer.invoke(IPC.XNAT_BROWSER_LOGIN, serverUrl, options),
 
     cancelLogin: () =>

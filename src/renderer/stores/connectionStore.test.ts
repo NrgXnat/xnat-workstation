@@ -1,6 +1,7 @@
 import type { XnatConnectionInfo } from '@shared/types/xnat';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useConnectionStore } from './connectionStore';
+import { useDialogStore } from './dialogStore';
 
 type MockElectronApi = {
   xnat: {
@@ -69,6 +70,53 @@ describe('useConnectionStore', () => {
     expect(useConnectionStore.getState().status).toBe('connected');
     expect(useConnectionStore.getState().connection).toEqual(makeConnection());
     expect(useConnectionStore.getState().error).toBeNull();
+  });
+
+  describe('a server that signs in through a provider on another domain', () => {
+    const confirmProvider = {
+      server: 'https://xnat-uni.example',
+      serverHost: 'xnat-uni.example',
+      provider: 'https://login.uni.edu',
+      providerHost: 'login.uni.edu',
+    };
+
+    async function activeDialog() {
+      await vi.waitFor(() => expect(useDialogStore.getState().active).not.toBeNull());
+      return useDialogStore.getState().active!;
+    }
+
+    it('asks, naming both hosts; Sign in tries again with that provider accepted', async () => {
+      const api = installElectronApiMocks();
+      api.xnat.browserLogin
+        .mockResolvedValueOnce({ success: false, confirmProvider })
+        .mockResolvedValueOnce({ success: true, connection: makeConnection() });
+
+      const pending = useConnectionStore.getState().browserLogin('https://xnat-uni.example');
+      const dialog = await activeDialog();
+      expect(dialog.title).toBe('Sign in to xnat-uni.example through login.uni.edu?');
+      expect(dialog.message).toContain('not part of its own domain');
+      expect(dialog.confirmLabel).toBe('Sign in');
+      useDialogStore.getState().resolveActive(true);
+
+      await expect(pending).resolves.toBe(true);
+      expect(api.xnat.browserLogin).toHaveBeenLastCalledWith('https://xnat-uni.example', { confirmedProvider: 'https://login.uni.edu' });
+      expect(useConnectionStore.getState().status).toBe('connected');
+    });
+
+    it('Cancel signs in to nothing and shows no error', async () => {
+      const api = installElectronApiMocks();
+      api.xnat.browserLogin.mockResolvedValueOnce({ success: false, confirmProvider: { ...confirmProvider, previousProviderHost: 'sso.uni.edu' } });
+
+      const pending = useConnectionStore.getState().browserLogin('https://xnat-uni.example');
+      const dialog = await activeDialog();
+      expect(dialog.title).toBe('xnat-uni.example now signs in through login.uni.edu');
+      expect(dialog.message).toContain('Last time, xnat-uni.example signed in through sso.uni.edu');
+      useDialogStore.getState().resolveActive(false);
+
+      await expect(pending).resolves.toBe(false);
+      expect(api.xnat.browserLogin).toHaveBeenCalledTimes(1);
+      expect(useConnectionStore.getState()).toMatchObject({ status: 'disconnected', error: null, signingInTo: null });
+    });
   });
 
   it('handles cancelled login as disconnected without error', async () => {
