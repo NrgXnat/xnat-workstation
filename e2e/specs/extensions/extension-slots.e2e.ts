@@ -194,3 +194,36 @@ test('disabling an extension removes every slot, command and key it added; enabl
   await expect(sidebarTab(page, 'Notes')).toBeVisible();
   await expect(notesItem(page)).toBeVisible();
 });
+
+// The toolbar measures each collapse level by toggling CSS attributes and re-measures when its
+// content changes. An item whose content changed with the level (its label rendered only when
+// text was not collapsed) made it flip between two levels on every frame at some widths — on
+// a CI runner's fonts, the window's own width — and nothing in the toolbar could be clicked.
+test('with the extension\'s toolbar item, the toolbar settles at every window width', async ({ electronApp, page }) => {
+  await expect(notesItem(page)).toBeVisible();
+  const toolbar = page.getByTestId('toolbar');
+  const [w0, h0] = await electronApp.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().startsWith('file:') || w.webContents.getURL().startsWith('http'))!.getSize());
+  const unsettled: string[] = [];
+  try {
+    for (let width = 1000; width <= 1900; width += 10) {
+      await electronApp.evaluate(({ BrowserWindow }, [w, h]) => {
+        BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().startsWith('file:') || x.webContents.getURL().startsWith('http'))!.setSize(w, h);
+      }, [width, h0]);
+      // Let a resize and any re-measure land, then watch the level over several frames.
+      const levels = await page.evaluate(async () => {
+        const frame = () => new Promise((r) => requestAnimationFrame(() => r(null)));
+        for (let i = 0; i < 6; i++) await frame();
+        const seen: string[] = [];
+        for (let i = 0; i < 12; i++) { await frame(); seen.push(document.querySelector('[data-testid="toolbar"]')!.getAttribute('data-collapse-level') ?? ''); }
+        return seen;
+      });
+      if (new Set(levels).size > 1) unsettled.push(`${width}px: ${levels.join('')}`);
+    }
+  } finally {
+    await electronApp.evaluate(({ BrowserWindow }, [w, h]) => {
+      BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().startsWith('file:') || x.webContents.getURL().startsWith('http'))!.setSize(w, h);
+    }, [w0, h0]);
+  }
+  expect(unsettled, 'widths at which the toolbar kept changing level').toEqual([]);
+  await expect(toolbar).toBeVisible();
+});
