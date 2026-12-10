@@ -25,7 +25,10 @@ function Item({ item, textCollapsed }: { item: ToolbarItemEntry; textCollapsed: 
     return () => window.removeEventListener('mousedown', close);
   }, [open]);
 
-  const showLabel = !textCollapsed || !spec.icon;
+  // The label is always rendered; the toolbar's CSS hides a `tb-label` when it collapses text.
+  // Rendering it conditionally would change the toolbar's content with its collapse level, and
+  // useToolbarCollapse re-measures on every content change: at some widths the toolbar then
+  // flipped between two levels on every frame. Without an icon the label always shows.
   const tip = [textCollapsed && spec.icon ? spec.label : null, spec.title, item.extName].filter(Boolean).join(' · ');
   const onClick = () => {
     if (spec.popover) setOpen((v) => !v);
@@ -42,7 +45,7 @@ function Item({ item, textCollapsed }: { item: ToolbarItemEntry; textCollapsed: 
         className={`flex items-center gap-1 h-7 px-1.5 rounded text-xs max-w-[180px] transition-colors ${open ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-300 hover:bg-zinc-800 hover:text-white'}`}
       >
         {spec.icon && <span aria-hidden className="shrink-0">{spec.icon}</span>}
-        {showLabel && <span className="truncate">{spec.label}</span>}
+        <span className={spec.icon ? 'tb-label truncate' : 'truncate'}>{spec.label}</span>
       </button>
       {open && spec.popover && (
         <div className="absolute right-0 top-full mt-1 z-40 min-w-[200px] max-w-[320px] rounded-md border border-zinc-700 bg-zinc-900 p-2 shadow-xl text-xs text-zinc-200" data-testid="extension-toolbar-popover">

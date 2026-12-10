@@ -89,6 +89,15 @@ export function isSrScan(scan: XnatScan): boolean {
 }
 
 /**
+ * An annotation scan of any kind — SEG, RTSTRUCT or SR. Each loads as an overlay onto the images
+ * already shown, never replacing them. (isDerivedScan is narrower on purpose: the derived-scan
+ * index pairs only SEG and RTSTRUCT scans with their source scans.)
+ */
+export function isAnnotationScan(scan: XnatScan): boolean {
+  return isDerivedScan(scan) || isSrScan(scan);
+}
+
+/**
  * Infer the source scan ID from the derived scan's ID using the app's naming
  * convention: SEG scans use prefix 3x (30xx, 31xx, …) and RTSTRUCT scans use
  * prefix 4x (40xx, 41xx, …), where the suffix is the zero-padded source scan
