@@ -16,6 +16,7 @@ import { XnatClient, XnatAuthError, NON_BROWSER_USER_AGENT, summarizeErrorBody }
 import { openBrowserLogin } from './browserLogin';
 import { discoverSignIn, type FetchLike, type SignInConfig } from './oidcDiscovery';
 import { authorizeInBrowser, OidcLoginError } from './oidcLogin';
+import { checkSignInProvider, FileProviderMemory } from './signInProviders';
 import { EncryptedRefreshTokenStore, OidcSession, OidcSessionEndedError, type OidcSessionDeps, type RefreshTokenStore } from './oidcSession';
 import { IPC } from '../../shared/ipcChannels';
 import type {
@@ -45,7 +46,11 @@ export async function browserLogin(serverUrl: string, options: XnatLoginOptions 
 
   if (!options.useLoginWindow) {
     const config = await discoverSignIn(serverUrl, { fetch: idpFetch, override: discoveryOverride() });
-    if (config) return signInWithBrowser(config);
+    if (config) {
+      const confirmProvider = checkSignInProvider(config, providerMemory(), options.confirmedProvider);
+      if (confirmProvider) return { success: false, confirmProvider };
+      return signInWithBrowser(config);
+    }
   }
   return loginWindow(serverUrl);
 }
@@ -124,6 +129,10 @@ function refreshTokenStore(): RefreshTokenStore | null {
   });
 }
 
+function providerMemory(): FileProviderMemory {
+  return new FileProviderMemory(path.join(app.getPath('userData'), 'sign-in-providers.json'));
+}
+
 function notifyLoginProgress(progress: { stage: 'browser'; host: string }): void {
   for (const win of BrowserWindow.getAllWindows()) {
     win.webContents.send(IPC.XNAT_LOGIN_PROGRESS, progress);
@@ -191,6 +200,8 @@ async function signInWithBrowser(config: SignInConfig): Promise<XnatLoginResult>
     }
 
     const newClient = new XnatClient(config.apiUrl, session);
+    // Before the first request with the token: a redirect away from the XNAT API must not carry it.
+    setupWebRequestInterceptor(newClient.serverUrl, session);
     let username = await fetchBearerUsername(newClient);
     if (username === NO_ACCOUNT) {
       // First sign-in: XNAT creates the account through its own login page, once.
@@ -226,6 +237,7 @@ async function signInWithBrowser(config: SignInConfig): Promise<XnatLoginResult>
     // XNAT or the provider turned it down: a network error or a 5xx says nothing about it.
     if (!restored || isSignInRejected(err)) await session?.revoke();
     else session?.stopAutoRefresh();
+    if (!client) clearWebRequestInterceptor();
     const cancelled = (err instanceof OidcLoginError && err.cancelled) || (err instanceof Error && err.message === 'Login cancelled');
     if (cancelled) return { success: false, error: 'Login cancelled' };
     const message = err instanceof XnatAuthError
@@ -542,12 +554,15 @@ function resetSessionExpiredFlag(): void {
 // Also adds Cross-Origin-Resource-Policy: cross-origin to responses from
 // the XNAT server so COEP doesn't block them.
 
-function setupWebRequestInterceptor(): void {
-  if (!client) return;
+function setupWebRequestInterceptor(
+  serverUrl: string | undefined = client?.serverUrl,
+  bearer: OidcSession | null = oidcSession,
+): void {
+  if (!serverUrl) return;
 
-  const serverUrl = client.serverUrl;
-  const filter = { urls: [`${serverUrl}/*`] };
-  const bearer = oidcSession;
+  // Bearer mode sees every request, so that one redirected away from the XNAT API loses the
+  // token: Chromium keeps an Authorization header across a redirect to another origin.
+  const filter = { urls: bearer ? ['*://*/*'] : [`${serverUrl}/*`] };
 
   // Inject cookies on outgoing renderer requests (Cornerstone wadouri GETs).
   // Renderer requests are cross-origin so Chromium won't attach cookies
@@ -563,7 +578,7 @@ function setupWebRequestInterceptor(): void {
         const send = (token: string) =>
           callback({ requestHeaders: withBearerAuth(details.url, serverUrl, details.requestHeaders, token) });
         if (!details.url.startsWith(`${serverUrl}/`)) {
-          callback({ requestHeaders: details.requestHeaders });
+          callback({ requestHeaders: withoutBearer(details.requestHeaders) });
           return;
         }
         bearer.getAccessToken().then(send, () => send(bearer.accessToken));
@@ -591,7 +606,7 @@ function setupWebRequestInterceptor(): void {
   // would fail without injected headers. Let all Set-Cookie headers through
   // so the cookie jar stays current (ALB routing + session cookies in sync).
   electronSession.defaultSession.webRequest.onHeadersReceived(
-    filter,
+    { urls: [`${serverUrl}/*`] },
     (details, callback) => {
       callback({
         responseHeaders: {
@@ -606,6 +621,18 @@ function setupWebRequestInterceptor(): void {
   );
 
   console.log(`[sessionManager] WebRequest interceptor set up for ${serverUrl}`);
+}
+
+/** The headers without a bearer Authorization header: for any request outside the XNAT API. */
+export function withoutBearer(headers: Record<string, string | string[]>): Record<string, string | string[]> {
+  let out: Record<string, string | string[]> | null = null;
+  for (const [name, value] of Object.entries(headers)) {
+    if (name.toLowerCase() === 'authorization' && /^bearer\s/i.test(String(value))) {
+      out ??= { ...headers };
+      delete out[name];
+    }
+  }
+  return out ?? headers;
 }
 
 /**

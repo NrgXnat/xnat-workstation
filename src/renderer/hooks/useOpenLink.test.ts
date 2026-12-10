@@ -129,12 +129,21 @@ describe('handleOpenLink — not signed in to the link\'s server', () => {
     await handleOpenLink(LINK);
 
     expect(mocks.showConfirmDialog).toHaveBeenCalledWith(expect.objectContaining({
-      title: `Open a session from ${SERVER}?`,
+      title: `Open a session from ${new URL(SERVER).host}?`,
       confirmLabel: 'Open',
     }));
     expect(browserLogin).not.toHaveBeenCalled();
     expect(useOpenLinkStore.getState().pending).toBeNull();
     expect(loadRecentConnections()).toEqual([]);
+  });
+
+  it('the question leads with the host, so a path cannot pass for another server\'s name', async () => {
+    mocks.showConfirmDialog.mockResolvedValueOnce(false);
+    await handleOpenLink({ ...LINK, server: 'https://evil.example/xnat.uni.edu' });
+    expect(mocks.showConfirmDialog).toHaveBeenCalledWith(expect.objectContaining({
+      title: 'Open a session from evil.example?',
+      message: expect.stringContaining('You have not connected to evil.example before (https://evil.example/xnat.uni.edu).'),
+    }));
   });
 
   it('an unknown server, Open: sign-in starts, and once it succeeds the server is remembered', async () => {
@@ -181,7 +190,7 @@ describe('handleOpenLink — not signed in to the link\'s server', () => {
     await handleOpenLink(LINK);
     expect(mocks.showConfirmDialog).toHaveBeenCalledTimes(1);
     const [options] = mocks.showConfirmDialog.mock.calls[0];
-    expect(options.title).toBe(`Open a session from ${SERVER}?`);
+    expect(options.title).toBe(`Open a session from ${new URL(SERVER).host}?`);
     expect(options.message).toContain(`signs you out of ${OTHER}`);
   });
 

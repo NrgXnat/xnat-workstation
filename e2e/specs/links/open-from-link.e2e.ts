@@ -36,9 +36,9 @@ test.describe('open from a link', () => {
     await openLink(electronApp, link('http://evil.example.org'));
     await openLink(electronApp, link(UNKNOWN));
 
-    const dialog = page.getByRole('dialog', { name: `Open a session from ${UNKNOWN}?` });
+    const dialog = page.getByRole('dialog', { name: `Open a session from ${new URL(UNKNOWN).host}?` });
     await expect(dialog).toBeVisible();
-    await expect(dialog).toContainText(`You have not connected to ${UNKNOWN} before`);
+    await expect(dialog).toContainText(`You have not connected to ${new URL(UNKNOWN).host} before (${UNKNOWN})`);
     await expect(page.getByRole('dialog')).toHaveCount(1);
     await page.screenshot({ path: test.info().outputPath('unknown-server-dialog.png') });
 
@@ -53,7 +53,7 @@ test.describe('open from a link', () => {
     await onLoginScreen(page);
     await openLink(electronApp, link(NOTHING_LISTENING));
 
-    const dialog = page.getByRole('dialog', { name: `Open a session from ${NOTHING_LISTENING}?` });
+    const dialog = page.getByRole('dialog', { name: `Open a session from ${new URL(NOTHING_LISTENING).host}?` });
     await dialog.getByRole('button', { name: 'Open' }).click();
 
     await expect(page.getByTestId('login-error')).toContainText('Failed to load login page');

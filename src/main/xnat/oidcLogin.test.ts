@@ -196,6 +196,34 @@ describe('authorizeInBrowser', () => {
     expect(createHash('sha256').update(form.get('code_verifier')!).digest('base64url')).toBe(challenge);
   });
 
+  it('does not follow a redirect from the token endpoint (it would resend the code and verifier)', async () => {
+    const openExternal = async (url: string) => {
+      const auth = new URL(url);
+      void get(`${auth.searchParams.get('redirect_uri')}?state=${auth.searchParams.get('state')}&iss=${encodeURIComponent(ISSUER)}&code=c`);
+    };
+    const fetch = vi.fn(async (_url: string, _init?: RequestInit) =>
+      new Response(JSON.stringify({ access_token: 'A', expires_in: 300 }), { status: 200 }));
+    await authorizeInBrowser(config, { fetch, openExternal });
+    expect(fetch.mock.calls[0][1]?.redirect).toBe('error');
+  });
+
+  it('a callback with another state does not end the sign-in; the real one still completes it', async () => {
+    let stray: { status: number; body: string } | undefined;
+    const openExternal = async (url: string) => {
+      const auth = new URL(url);
+      const redirect = auth.searchParams.get('redirect_uri')!;
+      // Another local process found the port first.
+      stray = await get(`${redirect}?state=guess&code=planted`);
+      void get(`${redirect}?state=${auth.searchParams.get('state')}&iss=${encodeURIComponent(ISSUER)}&code=the-code`);
+    };
+    const fetch = vi.fn(async (_url: string, _init?: RequestInit) =>
+      new Response(JSON.stringify({ access_token: 'A', expires_in: 300 }), { status: 200 }));
+
+    await expect(authorizeInBrowser(config, { fetch, openExternal })).resolves.toMatchObject({ accessToken: 'A' });
+    expect(stray?.status).toBe(400);
+    expect(new URLSearchParams(String(fetch.mock.calls[0][1]?.body)).get('code')).toBe('the-code');
+  });
+
   it('fails when the provider refuses the code', async () => {
     const openExternal = async (url: string) => {
       const auth = new URL(url);

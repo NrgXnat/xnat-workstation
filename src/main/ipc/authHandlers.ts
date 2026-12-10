@@ -9,11 +9,14 @@ import { IPC } from '../../shared/ipcChannels';
 import * as sessionManager from '../xnat/sessionManager';
 
 export function registerAuthHandlers(): void {
-  ipcMain.handle(IPC.XNAT_BROWSER_LOGIN, async (_event, serverUrl: string, options?: { useLoginWindow?: unknown }) => {
+  ipcMain.handle(IPC.XNAT_BROWSER_LOGIN, async (_event, serverUrl: string, options?: { useLoginWindow?: unknown; confirmedProvider?: unknown }) => {
     if (typeof serverUrl !== 'string' || serverUrl.trim().length === 0) {
       throw new Error('Invalid payload for xnat:browser-login: serverUrl must be a non-empty string');
     }
-    return sessionManager.browserLogin(serverUrl, { useLoginWindow: options?.useLoginWindow === true });
+    return sessionManager.browserLogin(serverUrl, {
+      useLoginWindow: options?.useLoginWindow === true,
+      ...(typeof options?.confirmedProvider === 'string' ? { confirmedProvider: options.confirmedProvider } : {}),
+    });
   });
 
   ipcMain.handle(IPC.XNAT_LOGIN_CANCEL, async () => {
