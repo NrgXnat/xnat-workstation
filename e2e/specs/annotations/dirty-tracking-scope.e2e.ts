@@ -22,6 +22,7 @@ import { clickTool } from '../../helpers/toolbox';
 type Win = { __XNAT_E2E__: {
   clearAllContainers: () => void;
   installMockXnatTransport: () => void;
+  setXnatAutosaveEnabled: (enabled: boolean) => void;
   getPaintedVoxelCount: () => number;
   getMeasurementCount: () => number;
 } };
@@ -67,7 +68,14 @@ const unsaved = async (panel: Locator, ids: Record<string, string>) => {
 };
 
 async function buildAndSaveThree(page: Page, panel: Locator): Promise<Record<string, string>> {
-  await page.evaluate(() => (window as unknown as Win).__XNAT_E2E__.installMockXnatTransport());
+  // Saves go to a stand-in for XNAT, by Save all only. Autosave (on with the stand-in) would
+  // save each container 3 s after its edit: on a slow runner before the marks below are
+  // checked, and in the tests after it, it could clear a wrong mark before it is seen.
+  await page.evaluate(() => {
+    const e2e = (window as unknown as Win).__XNAT_E2E__;
+    e2e.installMockXnatTransport();
+    e2e.setXnatAutosaveEnabled(false);
+  });
   const box = await canvasBox(page);
 
   // Segmentation, painted with a brush.

@@ -112,6 +112,12 @@ declare global {
       getSegmentationViewportIds: (segmentationId: string) => string[];
       /** Transport (mocked-XNAT) harness: wire the saveQueue to an in-memory mock + enable autosave. */
       installMockXnatTransport: () => void;
+      /**
+       * Autosave to XNAT, which installMockXnatTransport turns on. A spec about what an edit
+       * marks unsaved turns it off: autosave clears the mark 3 s after the edit, so on a slow
+       * runner the mark is gone before the spec looks, and a wrong one can vanish unseen.
+       */
+      setXnatAutosaveEnabled: (enabled: boolean) => void;
       /** Read a container's transportStore entry (phase/errorKind/versionToken) or null. */
       getTransportEntry: (containerId: string) => { phase: string; errorKind?: string; versionToken?: string } | null;
       /** Inject a save conflict: bump the mock server's version so the next save is stale (H5). */
@@ -761,6 +767,7 @@ export function installRendererE2eHooks(): void {
         await discardLocalAndReload(_transportSvc, containerId, (t) => api?.getVersion(t) ?? Promise.resolve(null));
       });
     },
+    setXnatAutosaveEnabled: (enabled: boolean) => segmentationService.setXnatAutosaveEnabled(enabled),
     getTransportEntry: (containerId: string) => {
       const e = useTransportStore.getState().entries[containerId];
       return e ? { phase: e.phase, errorKind: e.errorKind, versionToken: e.versionToken } : null;

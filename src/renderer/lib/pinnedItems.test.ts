@@ -16,6 +16,9 @@ const PINNED_KEY = 'xnat-viewer:pinned-items';
 const RECENT_KEY = 'xnat-viewer:recent-sessions';
 const OLD_KEY = 'xnat-viewer:recent-session';
 
+const ALICE = { serverUrl: 'https://xnat.example', username: 'alice' };
+const BOB = { serverUrl: 'https://xnat.example', username: 'bob' };
+
 function readJson<T>(key: string): T {
   return JSON.parse(localStorage.getItem(key) || 'null') as T;
 }
@@ -34,7 +37,7 @@ describe('pinnedItems storage helpers', () => {
       projectId: 'P1',
       projectName: 'Project 1',
       timestamp: 1,
-    });
+    }, ALICE);
 
     vi.setSystemTime(new Date('2026-01-01T00:01:00Z'));
     addPinnedItem({
@@ -43,7 +46,7 @@ describe('pinnedItems storage helpers', () => {
       projectId: 'P1',
       projectName: 'Project 1 renamed',
       timestamp: 2,
-    });
+    }, ALICE);
 
     addPinnedItem({
       type: 'subject',
@@ -53,9 +56,9 @@ describe('pinnedItems storage helpers', () => {
       subjectId: 'S1',
       subjectLabel: 'Subject 1',
       timestamp: 3,
-    });
+    }, ALICE);
 
-    const loaded = loadPinnedItems('https://xnat.example.com/');
+    const loaded = loadPinnedItems({ serverUrl: 'https://xnat.example.com/', username: 'alice' });
     expect(loaded).toHaveLength(2);
     expect(loaded[0]).toMatchObject({
       type: 'subject',
@@ -73,6 +76,7 @@ describe('pinnedItems storage helpers', () => {
       {
         type: 'project',
         serverUrl: 'https://xnat.example',
+        username: 'alice',
         projectId: 'P1',
         projectName: 'P1',
         timestamp: 1,
@@ -80,6 +84,7 @@ describe('pinnedItems storage helpers', () => {
       {
         type: 'session',
         serverUrl: 'https://xnat.example',
+        username: 'alice',
         projectId: 'P1',
         projectName: 'P1',
         subjectId: 'S1',
@@ -94,7 +99,7 @@ describe('pinnedItems storage helpers', () => {
     expect(isPinned(items, 'project', 'P1')).toBe(true);
     expect(isPinned(items, 'session', 'missing')).toBe(false);
 
-    removePinnedItem('project', 'P1', 'https://xnat.example');
+    removePinnedItem('project', 'P1', ALICE);
     const after = readJson<PinnedItem[]>(PINNED_KEY);
     expect(after).toHaveLength(1);
     expect(after[0].type).toBe('session');
@@ -103,7 +108,7 @@ describe('pinnedItems storage helpers', () => {
   it('saves/reloads recent sessions with per-server trim, dedupe, and remove', () => {
     vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
     for (let i = 0; i < 7; i++) {
-      saveRecentSession('https://xnat.example', {
+      saveRecentSession(ALICE, {
         projectId: 'P1',
         projectName: 'P1',
         subjectId: `S${i}`,
@@ -113,7 +118,7 @@ describe('pinnedItems storage helpers', () => {
       });
       vi.setSystemTime(new Date(Date.now() + 1000));
     }
-    saveRecentSession('https://other.example', {
+    saveRecentSession({ serverUrl: 'https://other.example', username: 'alice' }, {
       projectId: 'P2',
       projectName: 'P2',
       subjectId: 'S9',
@@ -123,7 +128,7 @@ describe('pinnedItems storage helpers', () => {
     });
 
     // Deduplicate by session/server and move to front.
-    saveRecentSession('https://xnat.example', {
+    saveRecentSession(ALICE, {
       projectId: 'P1',
       projectName: 'P1',
       subjectId: 'S4',
@@ -132,15 +137,50 @@ describe('pinnedItems storage helpers', () => {
       sessionLabel: 'Session 4 updated',
     });
 
-    const xnatRecents = loadRecentSessions('https://xnat.example');
+    const xnatRecents = loadRecentSessions(ALICE);
     expect(xnatRecents).toHaveLength(5);
     expect(xnatRecents[0]).toMatchObject({ sessionId: 'E4', sessionLabel: 'Session 4 updated' });
 
-    removeRecentSession('E4', 'https://xnat.example/');
-    expect(loadRecentSessions('https://xnat.example').some((s) => s.sessionId === 'E4')).toBe(false);
+    removeRecentSession('E4', { serverUrl: 'https://xnat.example/', username: 'alice' });
+    expect(loadRecentSessions(ALICE).some((s) => s.sessionId === 'E4')).toBe(false);
 
     // Other server entries are independent.
-    expect(loadRecentSessions('https://other.example')).toHaveLength(1);
+    expect(loadRecentSessions({ serverUrl: 'https://other.example', username: 'alice' })).toHaveLength(1);
+  });
+
+  it('keeps each user\'s bookmarks and recent sessions to themselves on the same server', () => {
+    const project = { type: 'project' as const, serverUrl: ALICE.serverUrl, projectId: 'P1', projectName: 'P1', timestamp: 1 };
+    const session = { projectId: 'P1', projectName: 'P1', subjectId: 'S1', subjectLabel: 'S1', sessionId: 'E1', sessionLabel: 'E1' };
+    addPinnedItem(project, ALICE);
+    saveRecentSession(ALICE, session);
+
+    expect(loadPinnedItems(BOB)).toEqual([]);
+    expect(loadRecentSessions(BOB)).toEqual([]);
+
+    // Bob pinning and removing the same project leaves Alice's alone.
+    addPinnedItem(project, BOB);
+    removePinnedItem('project', 'P1', BOB);
+    removeRecentSession('E1', BOB);
+    expect(loadPinnedItems(ALICE)).toEqual([expect.objectContaining({ projectId: 'P1', username: 'alice' })]);
+    expect(loadRecentSessions(ALICE)).toEqual([expect.objectContaining({ sessionId: 'E1', username: 'alice' })]);
+    expect(loadPinnedItems(BOB)).toEqual([]);
+  });
+
+  it('gives items saved before bookmarks were per user to the next user to sign in, and to nobody else', () => {
+    localStorage.setItem(PINNED_KEY, JSON.stringify([
+      { type: 'project', serverUrl: 'https://xnat.example', projectId: 'P1', projectName: 'P1', timestamp: 1 },
+      { type: 'project', serverUrl: 'https://other.example', projectId: 'P2', projectName: 'P2', timestamp: 2 },
+    ]));
+    localStorage.setItem(RECENT_KEY, JSON.stringify([
+      { serverUrl: 'https://xnat.example', sessionId: 'E1', timestamp: 1 },
+    ]));
+
+    expect(loadPinnedItems(ALICE)).toEqual([expect.objectContaining({ projectId: 'P1', username: 'alice' })]);
+    expect(loadRecentSessions(ALICE)).toEqual([expect.objectContaining({ sessionId: 'E1', username: 'alice' })]);
+    expect(loadPinnedItems(BOB)).toEqual([]);
+    expect(loadRecentSessions(BOB)).toEqual([]);
+    // Another server's unowned items wait for whoever signs in there.
+    expect(readJson<PinnedItem[]>(PINNED_KEY).find((i) => i.projectId === 'P2')?.username).toBeUndefined();
   });
 
   it('migrates legacy recent-session storage into pinned/recent keys and clears old key', () => {
