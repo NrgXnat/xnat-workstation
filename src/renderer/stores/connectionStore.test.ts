@@ -117,6 +117,21 @@ describe('useConnectionStore', () => {
       expect(api.xnat.browserLogin).toHaveBeenCalledTimes(1);
       expect(useConnectionStore.getState()).toMatchObject({ status: 'disconnected', error: null, signingInTo: null });
     });
+
+    it('for a new server whose provider the user signs in through elsewhere, names the other server', async () => {
+      const api = installElectronApiMocks();
+      api.xnat.browserLogin.mockResolvedValueOnce({ success: false, confirmProvider: { ...confirmProvider, otherServerHost: 'xnat.uni.edu' } });
+
+      const pending = useConnectionStore.getState().browserLogin('https://xnat-uni.example');
+      const dialog = await activeDialog();
+      expect(dialog.title).toBe('Sign in to xnat-uni.example through login.uni.edu?');
+      expect(dialog.message).toContain('You sign in to xnat.uni.edu through login.uni.edu, and xnat-uni.example is a different server.');
+      expect(dialog.confirmLabel).toBe('Sign in');
+      useDialogStore.getState().resolveActive(false);
+
+      await expect(pending).resolves.toBe(false);
+      expect(api.xnat.browserLogin).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('handles cancelled login as disconnected without error', async () => {

@@ -44,14 +44,18 @@ export function buildAuthorizationUrl(
   return url.toString();
 }
 
-/** Check the callback's state, iss (RFC 9207) and error, and return the authorization code. */
+/**
+ * Check the callback's state, iss (RFC 9207) and error, and return the authorization code. `iss`
+ * must be present and equal the issuer, unless `issOptional` (a provider the edition lists in
+ * `issuersWithoutIss`), when it is checked only if present.
+ */
 export function readCallback(
   params: URLSearchParams,
-  expected: { state: string; issuer: string; issRequired: boolean },
+  expected: { state: string; issuer: string; issOptional?: boolean },
 ): string {
   if (params.get('state') !== expected.state) throw new OidcLoginError('The sign-in response did not match this request.');
   const iss = params.get('iss');
-  if (iss !== null ? iss !== expected.issuer : expected.issRequired) {
+  if (iss !== null ? iss !== expected.issuer : !expected.issOptional) {
     throw new OidcLoginError('The sign-in response came from an unexpected identity provider.');
   }
   const error = params.get('error');
@@ -184,12 +188,14 @@ export async function authorizeInBrowser(
     openExternal: (url: string) => Promise<void>;
     signal?: AbortSignal;
     timeoutMs?: number;
+    /** The callback may come back without `iss` (see `readCallback`). */
+    issOptional?: boolean;
   },
 ): Promise<TokenSet> {
   const { verifier, challenge } = createPkce();
   const state = randomBytes(16).toString('base64url');
   const listener = await startLoopbackListener({
-    read: (params) => readCallback(params, { state, issuer: config.issuer, issRequired: config.issRequired }),
+    read: (params) => readCallback(params, { state, issuer: config.issuer, issOptional: deps.issOptional }),
     isOurs: (params) => params.get('state') === state,
     timeoutMs: deps.timeoutMs ?? BROWSER_LOGIN_TIMEOUT_MS,
     signal: deps.signal,

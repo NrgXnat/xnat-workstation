@@ -70,16 +70,19 @@ describe('buildAuthorizationUrl', () => {
 });
 
 describe('readCallback', () => {
-  const expected = { state: 'S', issuer: ISSUER, issRequired: true };
+  const expected = { state: 'S', issuer: ISSUER };
   const params = (p: Record<string, string>) => new URLSearchParams(p);
 
   it('returns the code when state and iss match', () => {
     expect(readCallback(params({ state: 'S', iss: ISSUER, code: 'abc' }), expected)).toBe('abc');
   });
 
-  it('accepts a missing iss only when the provider does not promise one', () => {
+  it('requires iss unless the provider may omit it, and checks one that is present either way', () => {
     expect(() => readCallback(params({ state: 'S', code: 'abc' }), expected)).toThrow('unexpected identity provider');
-    expect(readCallback(params({ state: 'S', code: 'abc' }), { ...expected, issRequired: false })).toBe('abc');
+    expect(() => readCallback(params({ state: 'S', code: 'abc' }), { ...expected, issOptional: false })).toThrow('unexpected identity provider');
+    expect(readCallback(params({ state: 'S', code: 'abc' }), { ...expected, issOptional: true })).toBe('abc');
+    expect(() => readCallback(params({ state: 'S', iss: 'https://idp.attacker.example', code: 'abc' }), { ...expected, issOptional: true }))
+      .toThrow('unexpected identity provider');
   });
 
   it.each([
@@ -222,6 +225,21 @@ describe('authorizeInBrowser', () => {
     await expect(authorizeInBrowser(config, { fetch, openExternal })).resolves.toMatchObject({ accessToken: 'A' });
     expect(stray?.status).toBe(400);
     expect(new URLSearchParams(String(fetch.mock.calls[0][1]?.body)).get('code')).toBe('the-code');
+  });
+
+  it('without iss in the callback, fails before the token request, unless the provider may omit it', async () => {
+    const openExternal = async (url: string) => {
+      const auth = new URL(url);
+      void get(`${auth.searchParams.get('redirect_uri')}?state=${auth.searchParams.get('state')}&code=c`);
+    };
+    const fetch = vi.fn(async (_url: string, _init?: RequestInit) =>
+      new Response(JSON.stringify({ access_token: 'A', expires_in: 300 }), { status: 200 }));
+
+    await expect(authorizeInBrowser(config, { fetch, openExternal })).rejects.toThrow('unexpected identity provider');
+    expect(fetch).not.toHaveBeenCalled();
+
+    await expect(authorizeInBrowser(config, { fetch, openExternal, issOptional: true })).resolves.toMatchObject({ accessToken: 'A' });
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 
   it('fails when the provider refuses the code', async () => {

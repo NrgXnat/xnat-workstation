@@ -82,6 +82,47 @@ export interface OidcSessionConfig {
   clientId: string;
   /** Identifies the stored refresh token: issuer, client and API URL. */
   storeKey: string;
+  /** The server URL the user opened (the RFC 9728 resource): see `audienceMismatch`. */
+  resource: string;
+}
+
+/**
+ * `scheme://host[:port]/path?query#fragment` with the default port and any trailing slash on the
+ * path dropped, or null for a value that is not an http(s) URL.
+ */
+function normalizeHttpUrl(value: string): string | null {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
+  return `${url.origin}${url.pathname.replace(/\/+$/, '')}${url.search}${url.hash}`;
+}
+
+/**
+ * The first http(s) URL in the access token's `aud` that is not `resource`, or null. A token that
+ * is not a readable JWT, or whose `aud` names no http(s) URL (a client ID, `XNAT`), gives null.
+ * Scheme and host are compared case-insensitively, the path exactly, after dropping the default
+ * port and a trailing slash.
+ */
+export function audienceMismatch(accessToken: string, resource: string): string | null {
+  const parts = accessToken.split('.');
+  if (parts.length !== 3) return null;
+  let aud: unknown;
+  try {
+    aud = (JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8')) as { aud?: unknown })?.aud;
+  } catch {
+    return null;
+  }
+  const expected = normalizeHttpUrl(resource);
+  for (const value of Array.isArray(aud) ? aud : [aud]) {
+    if (typeof value !== 'string') continue;
+    const normalized = normalizeHttpUrl(value);
+    if (normalized !== null && normalized !== expected) return value;
+  }
+  return null;
 }
 
 export interface OidcSessionDeps {
@@ -167,7 +208,18 @@ export class OidcSession {
     return this.token;
   }
 
+  /**
+   * Take new tokens. An access token whose `aud` names another server ends the session (the
+   * stored refresh token is removed and the new one is not kept) and throws.
+   */
   private apply(tokens: TokenSet): void {
+    const other = audienceMismatch(tokens.accessToken, this.config.resource);
+    if (other !== null) {
+      this.end();
+      throw new OidcSessionEndedError(
+        `The identity provider issued this sign-in for ${other}, not ${this.config.resource}. XNAT Workstation did not use it.`,
+      );
+    }
     this.token = tokens.accessToken;
     this.expiresAt = this.now() + tokens.expiresIn * 1000;
     if (tokens.refreshToken) {

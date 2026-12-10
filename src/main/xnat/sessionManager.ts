@@ -18,6 +18,7 @@ import { discoverSignIn, type FetchLike, type SignInConfig } from './oidcDiscove
 import { authorizeInBrowser, OidcLoginError } from './oidcLogin';
 import { checkSignInProvider, FileProviderMemory } from './signInProviders';
 import { EncryptedRefreshTokenStore, OidcSession, OidcSessionEndedError, type OidcSessionDeps, type RefreshTokenStore } from './oidcSession';
+import { currentEdition } from '../ipc/moduleHandlers';
 import { IPC } from '../../shared/ipcChannels';
 import { testHarness } from '../testHarness';
 import type {
@@ -48,9 +49,18 @@ export async function browserLogin(serverUrl: string, options: XnatLoginOptions 
   if (!options.useLoginWindow) {
     const config = await discoverSignIn(serverUrl, { fetch: idpFetch, override: discoveryOverride() });
     if (config) {
+      // A provider that does not advertise `iss` is used only when the edition lists it.
+      const issOptional = !config.issRequired && (currentEdition()?.issuersWithoutIss ?? []).includes(config.issuer);
+      if (!config.issRequired && !issOptional) {
+        return {
+          success: false,
+          error: `Browser sign-in is not available for this server: its sign-in provider, ${new URL(config.issuer).host}, does not identify itself in its sign-in responses.`,
+          canUseLoginWindow: true,
+        };
+      }
       const confirmProvider = checkSignInProvider(config, providerMemory(), options.confirmedProvider);
       if (confirmProvider) return { success: false, confirmProvider };
-      return signInWithBrowser(config);
+      return signInWithBrowser(config, issOptional);
     }
   }
   return loginWindow(serverUrl);
@@ -164,7 +174,7 @@ async function fetchBearerUsername(c: XnatClient): Promise<string | typeof NO_AC
   return text;
 }
 
-async function signInWithBrowser(config: SignInConfig): Promise<XnatLoginResult> {
+async function signInWithBrowser(config: SignInConfig, issOptional: boolean): Promise<XnatLoginResult> {
   const abort = new AbortController();
   loginAbort = abort;
   let session: OidcSession | null = null;
@@ -174,6 +184,7 @@ async function signInWithBrowser(config: SignInConfig): Promise<XnatLoginResult>
     revocationEndpoint: config.revocationEndpoint,
     clientId: config.clientId,
     storeKey: `${config.issuer} ${config.clientId} ${config.apiUrl}`,
+    resource: config.resource,
   };
   const deps: OidcSessionDeps = {
     fetch: idpFetch,
@@ -195,6 +206,7 @@ async function signInWithBrowser(config: SignInConfig): Promise<XnatLoginResult>
         fetch: idpFetch,
         openExternal: (url) => shell.openExternal(url),
         signal: abort.signal,
+        issOptional,
       });
       session = new OidcSession(sessionConfig, deps, tokens);
       BrowserWindow.getAllWindows()[0]?.focus();
@@ -229,6 +241,7 @@ async function signInWithBrowser(config: SignInConfig): Promise<XnatLoginResult>
     resetSessionExpiredFlag();
     session.startAutoRefresh();
     setupWebRequestInterceptor();
+    providerMemory().set(config.resource, config.issuer);
 
     console.log(`[sessionManager] Browser sign-in: connected to ${connectionInfo.serverUrl} as ${username}`);
     notifyConnectionChange();

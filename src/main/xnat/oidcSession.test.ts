@@ -2,14 +2,23 @@ import { mkdtempSync, readFileSync, statSync } from 'fs';
 import { tmpdir } from 'os';
 import * as path from 'path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { EncryptedRefreshTokenStore, OidcSession, OidcSessionEndedError, type RefreshTokenStore } from './oidcSession';
+import { audienceMismatch, EncryptedRefreshTokenStore, OidcSession, OidcSessionEndedError, type RefreshTokenStore } from './oidcSession';
 
 const config = {
   tokenEndpoint: 'https://idp.example.org/token',
   revocationEndpoint: 'https://idp.example.org/revoke',
   clientId: 'xnat-workstation',
   storeKey: 'k',
+  resource: 'https://xnat.example.org/xnat',
 };
+
+/** An unsigned JWT with these claims (the app reads `aud`; it does not check signatures). */
+function jwt(claims: Record<string, unknown>): string {
+  const part = (o: unknown) => Buffer.from(JSON.stringify(o)).toString('base64url');
+  return `${part({ alg: 'RS256', typ: 'JWT' })}.${part(claims)}.c2lnbmF0dXJl`;
+}
+
+const OTHER = 'https://xnat.other.example';
 
 function tokenResponse(n: number, status = 200): Response {
   return new Response(JSON.stringify({ access_token: `AT${n}`, refresh_token: `RT${n}`, expires_in: 300 }), { status });
@@ -152,6 +161,75 @@ describe('OidcSession', () => {
 
     const session = await OidcSession.restore(config, { fetch, store: memoryStore({ k: 'RT1' }) });
     expect(session?.accessToken).toBe('AT2');
+  });
+});
+
+describe('audienceMismatch', () => {
+  const resource = config.resource;
+
+  it.each([
+    ['the resource', resource],
+    ['the resource with a trailing slash, an upper-case scheme and host, and the default port', 'HTTPS://XNAT.Example.ORG:443/xnat/'],
+    ['the resource and a client-ID audience', [resource, 'XNAT']],
+    ['no URL: a client ID', 'xnat-tools'],
+    ['no URL: several non-URL audiences', ['XNAT', 'account', 'api://xnat', 'urn:xnat']],
+    ['no aud claim', undefined],
+  ])('accepts %s', (_label, aud) => {
+    expect(audienceMismatch(jwt({ aud }), resource)).toBeNull();
+  });
+
+  it.each([
+    ['another server', OTHER, OTHER],
+    ['another server in a list with the resource', [resource, OTHER], OTHER],
+    ['another server among non-URL audiences', ['XNAT', OTHER], OTHER],
+    ['another context path', 'https://xnat.example.org/xnat2', 'https://xnat.example.org/xnat2'],
+    ['the server root, not its context path', 'https://xnat.example.org', 'https://xnat.example.org'],
+    ['a path that differs in case', 'https://xnat.example.org/XNAT', 'https://xnat.example.org/XNAT'],
+    ['a host that extends the resource host', 'https://xnat.example.org.other.example/xnat', 'https://xnat.example.org.other.example/xnat'],
+    ['another port', 'https://xnat.example.org:8443/xnat', 'https://xnat.example.org:8443/xnat'],
+    ['plain http', 'http://xnat.example.org/xnat', 'http://xnat.example.org/xnat'],
+  ])('names %s', (_label, aud, named) => {
+    expect(audienceMismatch(jwt({ aud }), resource)).toBe(named);
+  });
+
+  it('reads nothing from a token that is not a readable JWT', () => {
+    expect(audienceMismatch('opaque-token', resource)).toBeNull();
+    expect(audienceMismatch('a.b', resource)).toBeNull();
+    expect(audienceMismatch('a.b.c.d.e', resource)).toBeNull();
+    expect(audienceMismatch('x.not-json.y', resource)).toBeNull();
+  });
+});
+
+describe('OidcSession audience', () => {
+  it('refuses sign-in tokens issued for another server, and keeps no refresh token', () => {
+    const store = memoryStore();
+    expect(() => new OidcSession(config, { fetch: vi.fn(), store }, { accessToken: jwt({ aud: OTHER }), refreshToken: 'RT1', expiresIn: 300 }))
+      .toThrow(new OidcSessionEndedError(`The identity provider issued this sign-in for ${OTHER}, not ${config.resource}. XNAT Workstation did not use it.`));
+    expect(store.data).toEqual({});
+
+    const ok = new OidcSession(config, { fetch: vi.fn(), store }, { accessToken: jwt({ aud: [config.resource, 'XNAT'] }), refreshToken: 'RT1', expiresIn: 300 });
+    expect(ok.accessToken).toBe(jwt({ aud: [config.resource, 'XNAT'] }));
+    expect(store.data).toEqual({ k: 'RT1' });
+  });
+
+  it('ends the session when a refresh returns a token for another server', async () => {
+    const store = memoryStore();
+    const fetch = vi.fn(async () => new Response(JSON.stringify({ access_token: jwt({ aud: OTHER }), refresh_token: 'RT2', expires_in: 300 }), { status: 200 }));
+    const session = new OidcSession(config, { fetch, store }, { accessToken: jwt({ aud: config.resource }), refreshToken: 'RT1', expiresIn: 300 });
+    expect(store.data).toEqual({ k: 'RT1' });
+
+    await expect(session.refresh()).rejects.toThrow(OidcSessionEndedError);
+    expect(store.data).toEqual({});
+    expect(session.accessToken).toBe(jwt({ aud: config.resource }));
+    await expect(session.refresh()).rejects.toThrow(OidcSessionEndedError);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not restore a stored sign-in whose refresh returns a token for another server', async () => {
+    const store = memoryStore({ k: 'RT1' });
+    const fetch = vi.fn(async () => new Response(JSON.stringify({ access_token: jwt({ aud: OTHER }), refresh_token: 'RT2', expires_in: 300 }), { status: 200 }));
+    await expect(OidcSession.restore(config, { fetch, store })).resolves.toBeNull();
+    expect(store.data).toEqual({});
   });
 });
 

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { IPC } from '../../shared/ipcChannels';
-import { mkdtempSync } from 'fs';
+import { mkdtempSync, readFileSync } from 'fs';
 import { tmpdir } from 'os';
 import * as path from 'path';
 
@@ -60,8 +60,13 @@ const mocks = vi.hoisted(() => {
     fetch: vi.fn(async () => new Response('', { status: 200 })),
     usernameResponses,
     keychain,
+    edition: null as { issuersWithoutIss?: string[] } | null,
   };
 });
+
+vi.mock('../ipc/moduleHandlers', () => ({
+  currentEdition: () => mocks.edition,
+}));
 
 vi.mock('./oidcDiscovery', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./oidcDiscovery')>()),
@@ -541,6 +546,77 @@ describe('sessionManager browser sign-in', () => {
     expect(result).toEqual({ success: false, error: 'Sign-in timed out.', canUseLoginWindow: true });
     expect(mocks.openBrowserLogin).not.toHaveBeenCalled();
     expect(sessionManager.isConnected()).toBe(false);
+  });
+
+  it('does not sign in through a provider that does not advertise iss, unless the edition lists it', async () => {
+    mocks.discoverSignIn.mockResolvedValue({ ...config, issRequired: false });
+    vi.resetModules();
+    const sessionManager = await import('./sessionManager');
+
+    expect(await sessionManager.browserLogin('https://xnat.example.org')).toEqual({
+      success: false,
+      error: 'Browser sign-in is not available for this server: its sign-in provider, idp.example.org, does not identify itself in its sign-in responses.',
+      canUseLoginWindow: true,
+    });
+    expect(mocks.authorizeInBrowser).not.toHaveBeenCalled();
+
+    mocks.edition = { issuersWithoutIss: [config.issuer] };
+    try {
+      expect((await sessionManager.browserLogin('https://xnat.example.org')).success).toBe(true);
+      expect(mocks.authorizeInBrowser).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ issOptional: true }));
+      await sessionManager.logout();
+
+      // A provider that advertises iss must send it, listed or not.
+      mocks.discoverSignIn.mockResolvedValue(config);
+      expect((await sessionManager.browserLogin('https://xnat.example.org')).success).toBe(true);
+      expect(mocks.authorizeInBrowser).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ issOptional: false }));
+    } finally {
+      mocks.edition = null;
+    }
+  });
+
+  it('refuses a token issued for another server before sending it to XNAT', async () => {
+    const part = (o: unknown) => Buffer.from(JSON.stringify(o)).toString('base64url');
+    const accessToken = `${part({ alg: 'RS256' })}.${part({ aud: 'https://xnat.other.example' })}.c2ln`;
+    mocks.authorizeInBrowser.mockResolvedValue({ accessToken, refreshToken: 'RT1', expiresIn: 300 });
+    vi.resetModules();
+    const sessionManager = await import('./sessionManager');
+
+    expect(await sessionManager.browserLogin('https://xnat.example.org')).toEqual({
+      success: false,
+      error: 'The identity provider issued this sign-in for https://xnat.other.example, not https://xnat.example.org. XNAT Workstation did not use it.',
+      canUseLoginWindow: true,
+    });
+    expect(mocks.clientInstances).toHaveLength(0);
+    expect(sessionManager.isConnected()).toBe(false);
+  });
+
+  it('remembers the provider only after a successful sign-in, and asks before a new server uses it', async () => {
+    const { OidcLoginError } = await import('./oidcLogin');
+    const providers = () => {
+      try {
+        return JSON.parse(readFileSync(path.join(mocks.keychain.userData, 'sign-in-providers.json'), 'utf8'));
+      } catch {
+        return {};
+      }
+    };
+    const sameDomain = { ...config, resource: 'https://xnat.idp.example.org', issuer: 'https://login.idp.example.org' };
+    mocks.discoverSignIn.mockResolvedValue(sameDomain);
+    mocks.authorizeInBrowser.mockRejectedValueOnce(new OidcLoginError('Sign-in timed out.'));
+    vi.resetModules();
+    const sessionManager = await import('./sessionManager');
+
+    expect((await sessionManager.browserLogin('https://xnat.idp.example.org')).success).toBe(false);
+    expect(providers()).toEqual({});
+    expect((await sessionManager.browserLogin('https://xnat.idp.example.org')).success).toBe(true);
+    expect(providers()).toEqual({ 'https://xnat.idp.example.org': 'https://login.idp.example.org' });
+    await sessionManager.logout();
+
+    mocks.discoverSignIn.mockResolvedValue({ ...sameDomain, resource: 'https://xnat2.idp.example.org' });
+    expect(await sessionManager.browserLogin('https://xnat2.idp.example.org')).toMatchObject({
+      success: false,
+      confirmProvider: { serverHost: 'xnat2.idp.example.org', providerHost: 'login.idp.example.org', otherServerHost: 'xnat.idp.example.org' },
+    });
   });
 
   it('cancels a browser sign-in that is waiting', async () => {
