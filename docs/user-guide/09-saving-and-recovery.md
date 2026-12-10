@@ -20,13 +20,13 @@ happens if the app or the connection fails, and getting annotations out as files
   session under **This session**, and work you left in other sessions under **Held from other
   sessions** — each with its own **Save**, and **Save all**.
 
-![The "Unsaved annotations" dialog listing Liver, Structure 2 and Measurement under "This session", each with a Save button, and Close and Save all at the bottom.](images/ch9-review-unsaved.png)
+![The "Unsaved annotations" dialog listing Liver, Structure 1 and Measurement 1 under "This session", each with a Save button, and Close and Save all at the bottom.](images/ch9-review-unsaved.png)
 
 The first save of an annotation creates a new scan in the session, next to the scan it was
 drawn on; later saves update that same scan (numbering: [chapter 2](02-xnat-overview.md#what-happens-to-your-annotations)).
 Once saved, the container row shows the XNAT scan ID it was saved under.
 
-![Two saved containers, Liver and Structure 2: no unsaved dots, the Save buttons greyed, and a "↗ 2" pill on each.](images/ch9-saved-rows.png)
+![Three saved containers, Liver, Structure 1 and Measurement 1: no unsaved dots, the Save buttons greyed, and a "↗ 2" pill on Liver and Structure 1, which are also shown in two other viewports.](images/ch9-saved-rows.png)
 
 You need to be an **owner** or **member** of the project to save; a collaborator's save is
 refused (chapter 2).
