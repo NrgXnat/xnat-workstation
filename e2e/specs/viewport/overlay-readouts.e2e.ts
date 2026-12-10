@@ -97,10 +97,20 @@ test('Loc follows the slice on screen and matches the Tags panel; a reformatted 
   const first = await tagsSliceLocation(page);
   await expect.poll(() => overlayLoc(page), { timeout: 10_000 }).toBeCloseTo(first, 1);
 
+  // Read both together, until they settle: the Tags panel can show an intermediate
+  // slice of the three steps for a moment, so a value captured the instant it first
+  // moves may be one the overlay has already left.
   for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowDown');
-  await expect.poll(() => tagsSliceLocation(page), { timeout: 10_000 }).not.toBeCloseTo(first, 1);
-  const second = await tagsSliceLocation(page);
-  await expect.poll(() => overlayLoc(page), { timeout: 10_000 }).toBeCloseTo(second, 1);
+  await expect
+    .poll(
+      async () => {
+        const tags = await tagsSliceLocation(page);
+        const loc = await overlayLoc(page);
+        return { moved: Math.abs(tags - first) > 0.05, agree: Math.abs(tags - loc) < 0.05, tags, loc };
+      },
+      { timeout: 10_000, message: 'the overlay Loc should match the Tags panel on the new slice' },
+    )
+    .toMatchObject({ moved: true, agree: true });
 
   // Sagittal reformat of the axial acquisition: Loc is the plane's own position
   // (never the source image's tag), and it moves when the plane does.
