@@ -122,15 +122,36 @@ function formatActionLabel(action: HotkeyAction): string {
     .replace(/\b\w/g, (m) => m.toUpperCase());
 }
 
+/** macOS names its modifiers by symbol (⌃ ⌥ ⇧ ⌘); the Meta key is Command there. */
+function isMacPlatform(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  return /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent || '');
+}
+
 function formatBinding(binding: HotkeyBinding): string {
+  const key = binding.key === ' ' ? 'Space' : binding.key;
+  if (isMacPlatform()) {
+    // The system order and glyphs: ⌃⌥⇧⌘ then the key, as macOS menus show them.
+    let mods = '';
+    if (binding.modifiers?.ctrl) mods += '⌃';
+    if (binding.modifiers?.alt) mods += '⌥';
+    if (binding.modifiers?.shift) mods += '⇧';
+    if (binding.modifiers?.meta) mods += '⌘';
+    return mods + (key.length === 1 ? key.toUpperCase() : key);
+  }
   const mods: string[] = [];
   if (binding.modifiers?.ctrl) mods.push('Ctrl');
   if (binding.modifiers?.shift) mods.push('Shift');
   if (binding.modifiers?.alt) mods.push('Alt');
   if (binding.modifiers?.meta) mods.push('Meta');
-  const key = binding.key === ' ' ? 'Space' : binding.key;
   mods.push(key);
   return mods.join('+');
+}
+
+/** The modifier checkbox labels: ⌘ for Meta on macOS (Command), the key names elsewhere. */
+function modifierLabel(mod: 'ctrl' | 'shift' | 'alt' | 'meta'): string {
+  if (mod === 'meta' && isMacPlatform()) return '⌘';
+  return mod.toUpperCase();
 }
 
 function formatBindings(bindings?: HotkeyBinding[]): string {
@@ -638,7 +659,7 @@ export default function SettingsModal({ open, onClose, onRecover, initialTab }: 
                           onChange={(e) => setDraftModifiers((prev) => ({ ...prev, [mod]: e.target.checked }))}
                           className="w-3 h-3 rounded border-zinc-600 bg-zinc-800 accent-blue-500"
                         />
-                        <span>{mod.toUpperCase()}</span>
+                        <span>{modifierLabel(mod)}</span>
                       </label>
                     ))}
                   </div>

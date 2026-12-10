@@ -3,9 +3,9 @@
  *
  * Conventions:
  * - Single lowercase letters for frequent tools (OHIF-inspired)
- * - Ctrl+Z / Ctrl+Shift+Z reserved for undo/redo
+ * - Ctrl+Z / Ctrl+Shift+Z (⌘Z / ⌘⇧Z on macOS) reserved for undo/redo
  * - System-like edit combos reserved where they map to viewer semantics
- *   (Ctrl+C/V/Z/Shift+Z)
+ *   (Ctrl or ⌘ + C/V/Z/Shift+Z; text fields keep their native editing)
  * - Arrow keys + PageUp/Down for slice navigation (standard DICOM viewer)
  * - Numbers 1-4 for layout switching
  * - Ctrl+1..5 for W/L presets (avoids conflict with layout keys)
@@ -75,10 +75,11 @@ export const DEFAULT_HOTKEY_MAP: HotkeyMap = {
   'slice.last':     [{ key: 'End' }],
 
   // ─── Edit Actions ──────────────────────────────────────────
-  'edit.undo': [{ key: 'z', modifiers: { ctrl: true } }],
-  'edit.redo': [{ key: 'z', modifiers: { ctrl: true, shift: true } }],
-  'edit.copy': [{ key: 'c', modifiers: { ctrl: true } }],
-  'edit.paste': [{ key: 'v', modifiers: { ctrl: true } }],
+  // ⌘ on macOS, Ctrl elsewhere — both bound on every platform (as ⌘K / Ctrl+K is).
+  'edit.undo': [{ key: 'z', modifiers: { ctrl: true } }, { key: 'z', modifiers: { meta: true } }],
+  'edit.redo': [{ key: 'z', modifiers: { ctrl: true, shift: true } }, { key: 'z', modifiers: { meta: true, shift: true } }],
+  'edit.copy': [{ key: 'c', modifiers: { ctrl: true } }, { key: 'c', modifiers: { meta: true } }],
+  'edit.paste': [{ key: 'v', modifiers: { ctrl: true } }, { key: 'v', modifiers: { meta: true } }],
   'edit.delete': [{ key: 'Delete' }, { key: 'Backspace' }],
 
   // ─── W/L Presets (Ctrl+number) ──────────────────────────────

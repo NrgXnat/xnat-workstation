@@ -199,6 +199,21 @@ describe('SettingsModal', () => {
     expect(usePreferencesStore.getState().preferences.hotkeys.overrides).toEqual({});
   });
 
+  it('shows the Command key as ⌘ on macOS (and Undo answers to ⌘Z there)', async () => {
+    const user = userEvent.setup();
+    const platform = vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel');
+    try {
+      render(<SettingsModal open onClose={() => {}} />);
+      await user.selectOptions(screen.getByRole('combobox'), 'edit.undo');
+      const dialog = screen.getByRole('dialog', { name: 'Settings' });
+      expect(dialog.textContent).toContain('⌘Z');
+      expect(dialog.textContent).not.toMatch(/META/i);
+      expect(screen.getByRole('checkbox', { name: '⌘' })).toBeInTheDocument();
+    } finally {
+      platform.mockRestore();
+    }
+  });
+
   it('handles override rows with missing first binding safely', async () => {
     const user = userEvent.setup();
     usePreferencesStore.setState({

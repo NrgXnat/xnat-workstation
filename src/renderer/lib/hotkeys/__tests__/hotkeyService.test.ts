@@ -417,6 +417,33 @@ describe('hotkeyService', () => {
     expect(viewerState.applyWLPreset).toHaveBeenCalledTimes(1);
   });
 
+  it('the default map takes ⌘Z / ⌘⇧Z / ⌘C / ⌘V on macOS as well as Ctrl, and leaves text fields their native editing', async () => {
+    const { DEFAULT_HOTKEY_MAP } = await import('../defaultHotkeyMap');
+    hotkeyService.setHotkeyMap({ ...DEFAULT_HOTKEY_MAP });
+    hotkeyService.install();
+
+    const undo = dispatchKey({ key: 'z', meta: true });
+    expect(segmentationServiceMock.undo).toHaveBeenCalledTimes(1);
+    expect(undo.defaultPrevented).toBe(true);
+    dispatchKey({ key: 'z', meta: true, shift: true });
+    expect(segmentationServiceMock.redo).toHaveBeenCalledTimes(1);
+    dispatchKey({ key: 'c', meta: true });
+    expect(segmentationServiceMock.copySelectedContourAnnotation).toHaveBeenCalledTimes(1);
+    dispatchKey({ key: 'v', meta: true });
+    expect(segmentationServiceMock.pasteCopiedContourAnnotationToActiveSlice).toHaveBeenCalledTimes(1);
+    // Ctrl still works.
+    dispatchKey({ key: 'z', ctrl: true });
+    expect(segmentationServiceMock.undo).toHaveBeenCalledTimes(2);
+
+    // In a text field the keys are the field's (native undo / copy / paste).
+    const input = makeInputTarget('INPUT');
+    const inField = dispatchKey({ key: 'z', meta: true, target: input });
+    dispatchKey({ key: 'v', meta: true, target: input });
+    expect(segmentationServiceMock.undo).toHaveBeenCalledTimes(2);
+    expect(segmentationServiceMock.pasteCopiedContourAnnotationToActiveSlice).toHaveBeenCalledTimes(1);
+    expect(inField.defaultPrevented).toBe(false);
+  });
+
   it('handles stack slice navigation via viewportService', () => {
     hotkeyService.setHotkeyMap({
       'slice.prev': [{ key: 'ArrowUp' }],
