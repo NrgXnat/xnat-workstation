@@ -44,7 +44,7 @@ them where it helps (chapter 4).
 
 You already know how to read images: window and level, planes and orientation, what a series
 is, roughly what DICOM is. You may never have used XNAT — [chapter 2](02-xnat-in-ten-minutes.md)
-covers what you need. You have probably annotated in another tool; chapters 7–12 explain where
+covers what you need. You have probably annotated in another tool; chapters 7–9 explain where
 this app's model differs, and the [Glossary](glossary.md) defines its terms.
 
 ## The app at a glance
@@ -69,4 +69,4 @@ Once you are signed in, the window has four areas:
 - The **Annotations side panel** is where every annotation is created, named, edited, saved and
   deleted. Its toolbox changes to suit the kind of annotation you are working on.
 
-Each area has its own chapter (5 to 13).
+The viewport area is covered in chapters 5 and 6, the Annotations side panel in chapters 7 to 9.

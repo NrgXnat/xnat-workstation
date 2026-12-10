@@ -1,7 +1,8 @@
 # 4. Finding and opening images
 
-> **Draft status.** Written from the code on `main` (2026-11-06; links section 2026-12-10); not
-> yet walked through in the running app. To verify: each link case in *Opening a session from a
+> **Draft status.** Written from the code on `main` (2026-11-06; links section 2026-12-10). The
+> XNAT browser needs a live server, so only **Import**, the leave dialog and the filter
+> placeholders were checked in the built app (2026-12-10). To verify: each link case in *Opening a session from a
 > link* — with an installed build, open an `xnat-workstation://open?…` link (a) while signed in
 > to its server, (b) while signed out, (c) for a server not in the recent list (the question
 > **Open a session from** host**?**), (d) while signed in to another server (**Switch to …?**);
@@ -18,8 +19,8 @@ The browser in the sidebar follows XNAT's hierarchy (chapter 2): **projects › 
 sessions › scans**. Click a project to see its subjects, a subject to see its sessions, and a
 session to expand it and see its scans.
 
-At each level a **filter** field narrows the list as you type — *Filter projects…*,
-*Filter subjects…* and so on. Click **×** to clear it.
+At each level a **filter** field narrows the list as you type — *Filter projects...*,
+*Filter subjects...* and so on. Click **×** to clear it.
 
 Each session row shows its label, modality, date and number of scans.
 
@@ -62,10 +63,11 @@ unusually may not offer one. **Hanging** is greyed out when none applies.
 
 ### If you have unsaved work
 
-Opening a scan never silently throws away unsaved annotations. If what you are about to open
-would leave an annotation with unsaved changes **no longer shown in any viewport**, the app
-asks first: **Save**, **Discard**, or **Cancel** (stay where you are). Opening a scan into a
-*second* viewport takes nothing away, so it does not ask.
+If what you are about to open would leave an annotation with unsaved changes **no longer shown
+in any viewport**, the app asks first: **Save**, **Discard**, or **Cancel** (stay where you
+are). Opening a scan into a *second* viewport takes nothing away, so it normally does not ask.
+Chapter 7 has the details, including a known exception, and chapter 6 a case where the app does
+*not* ask (changing to a smaller layout) — save before you do that.
 
 ## Favorites: pinned and recent
 
@@ -125,7 +127,7 @@ Choose all the files of a series together. A DICOM SEG, RTSTRUCT or SR file open
 the images it was made on is shown on them as an annotation.
 
 Files you open this way are not uploaded anywhere. Annotations you make on them can be exported
-to files (chapter 14); saving to XNAT needs a session that is in XNAT.
+to files (chapter 9); saving to XNAT needs a session that is in XNAT.
 
 > **Note.** You need to be signed in to an XNAT server to reach the viewer, even if you only
 > want to open local files.

@@ -1,6 +1,6 @@
 # XNAT Workstation — User Guide
 
-> **Draft.** Chapters 1–4 and the glossary are written; the rest are outlined below and
+> **Draft.** Chapters 1–9 and the glossary are written; the rest are outlined below and
 > still to come. Every chapter opens with a *Draft status* note listing what has not yet been
 > checked against the running app. Do not publish until those lists are empty.
 
@@ -21,21 +21,16 @@ in the [Glossary](glossary.md).
 | 2 | [XNAT in ten minutes](02-xnat-in-ten-minutes.md) — projects, subjects, sessions, scans, and where your annotations go | draft |
 | 3 | [Installing and signing in](03-installing-and-signing-in.md) | draft |
 | 4 | [Finding and opening images](04-finding-and-opening-images.md) | draft |
-| 5 | Viewing images — the screen, navigation, window/level, overlays, the DICOM header | to come |
-| 6 | Layouts, MPR and 3D | to come |
-| 7 | Annotation concepts — containers and members; Segmentation · Structure · Measurement | to come |
-| 8 | Segmenting — the tool families and their modes | to come |
-| 9 | Operations — preview, compare, commit | to come |
-| 10 | Contouring (Structures) | to come |
-| 11 | Measuring | to come |
-| 12 | Selecting, copy and paste, undo | to come |
-| 13 | Saving, autosave and recovery | to come |
-| 14 | Exporting | to come |
-| 15 | Modules | to come |
-| 16 | Extensions | to come |
-| 17 | Settings | to come |
-| 18 | Keyboard shortcuts | to come |
-| 19 | Troubleshooting and FAQ | to come |
+| 5 | [Viewing images](05-viewing-images.md) — the viewport, navigation, window/level, overlays, the DICOM header | draft |
+| 6 | [Layouts, multiple viewports and MPR](06-layouts-and-mpr.md) | draft |
+| 7 | [Annotation concepts](07-annotation-concepts.md) — containers and members; Segmentation · Structure · Measurement; unsaved work | draft |
+| 8 | [Segmenting, contouring and measuring](08-segmenting-and-contouring.md) — creating and naming, tool families and modes, operations, selecting, undo | draft |
+| 9 | [Saving to XNAT, recovery and export](09-saving-and-recovery.md) | draft |
+| 10 | Modules | to come |
+| 11 | Extensions | to come |
+| 12 | Settings | to come |
+| 13 | Keyboard shortcuts — chapters 5 and 8 have the tables for now | to come |
+| 14 | Troubleshooting and FAQ | to come |
 | — | [Glossary](glossary.md) | draft |
 
 For the per-tool reference table (every annotation tool, its tooltip and its controls) see
@@ -45,6 +40,7 @@ For the per-tool reference table (every annotation tool, its tooltip and its con
 
 - **Bold** names a control exactly as it appears on screen: **Sign In with XNAT**, **Import**.
 - `›` is a path through menus or settings: **Settings › Updates**.
-- ⌘ is the macOS Command key; on Windows and Linux use Ctrl where the guide says ⌘.
+- ⌘ is the macOS Command key; on Windows and Linux use Ctrl where the guide says ⌘. Where the
+  guide says **Ctrl** (undo, copy, paste), it means Ctrl on every platform, macOS included.
 - Notes marked *Draft status* are for the people writing and checking this guide, and are
   removed before release.

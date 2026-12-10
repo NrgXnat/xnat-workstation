@@ -1,7 +1,7 @@
 # Glossary
 
-> **Draft status.** Complete for chapters 1–4; terms for later chapters (operation names,
-> tool families) are included where they are already settled in the app.
+> **Draft status.** Complete for chapters 1–9; terms for later chapters (modules, extensions)
+> are included where they are already settled in the app.
 
 Terms are grouped by where they come from. **App** terms have a specific meaning in XNAT
 Workstation that may differ from other tools.
@@ -67,34 +67,91 @@ light-grey outline.
 **Annotations side panel** — the panel on the right where every annotation is created, named,
 edited, saved and deleted.
 
+**Approval** — marking a container as finished and checked. Approving locks every member and
+records who approved it and when, inside the saved DICOM object; revoking unlocks it. See
+chapter 9.
+
+**Checkpoint** — a snapshot of a Segmentation's segments kept on your computer, which you can
+restore later as one undo step. See chapter 9.
+
 **Container** — one annotation file: a Segmentation (SEG), Structure set (RTSTRUCT) or
 Measurement report (SR). It holds **members**.
 
+**Cross-panel pill** — the grey **↗ N** on a container row: the annotation is also shown in N
+other viewports. See chapter 7.
+
+**Crosshairs** — the tool that, clicked on a point, moves the other planes of an MPR layout to
+the slices through it and reads out the point's coordinates and intensity. See chapter 6.
+
+**Extension** — an add-on that some editions of the app include, adding a sidebar tab, toolbar
+item or full-window view. See chapter 11.
+
 **Hanging protocol** — a standard arrangement of a session's scans across viewports, chosen
 with **Hanging** on the toolbar.
+
+**Island** — one separate painted region of a segment on a slice; what the Select tool selects
+in a Segmentation. See chapter 8.
+
+**Leave dialog** — *Save before leaving…?*, shown when opening a scan would leave unsaved
+annotations shown in no viewport: **Save**, **Discard** or **Cancel**. See chapter 7.
+
+**Local backup** — the copy of unsaved annotations the app writes to your computer every few
+seconds, from which they can be recovered after a crash or a lost connection. See chapter 9.
+
+**Lock** — a member's padlock: a locked member cannot be edited in any viewport until unlocked.
+See chapter 7.
 
 **Member** — one item inside a container: a segment in a Segmentation, one structure (ROI) in a
 Structure set, one measurement in a Measurement report.
 
 **Module** — an add-on algorithm (for example, a segmentation method) that runs in a sandbox and
-appears as an operation. See chapter 15.
+appears as an operation. See chapter 10.
 
 **MPR** (multi-planar reconstruction) — showing a volume as axial, sagittal and coronal planes
 at once, with linked crosshairs.
 
-**Extension** — an add-on that some editions of the app include, adding a sidebar tab, toolbar
-item or full-window view. See chapter 16.
-
 **Operation** — a whole-slice or whole-volume action on a segment (cleanup, interpolate,
-propagate…) that shows a preview before anything is written. See chapter 9.
+propagate…) that shows a preview before anything is written. See chapter 8.
+
+**Operation drawer** — the area between the annotation list and the toolbox where an open
+operation's options, scope and Preview / Commit / Discard buttons are. See chapter 8.
+
+**Options strip** — the part of the toolbox below the tools, showing what you are drawing into
+and the selected tool's modes and settings. See chapter 8.
+
+**Orientation dropdown** — the menu in a viewport's top-left corner (*Acquisition*, *Axial*,
+*Sagittal*, *Coronal*) that re-slices its scan in another plane. See chapter 6.
+
+**PHI (Hide PHI)** — the toolbar button (⇧H) that hides patient name, ID, study date and
+institution from the overlays. See chapter 5.
 
 **Preview** — the proposed result of an operation, drawn over the image before you accept it
 (**⏎**) or discard it (**⎋**).
+
+**ROI** — region of interest. In a Structure, each member is an ROI (a set of contours). The
+**ROI** button in the Segmentation toolbox draws a rectangle that confines some tools and
+operations. See chapters 7 and 8.
+
+**Scope** — what an operation acts on: **Slice**, **Range** or **Volume**, for the **Active**
+segment or **All** segments. See chapter 8.
+
+**Select tool** — the tool that selects islands or contours of the active member on the slice
+on screen, for copy, paste, move and delete. See chapter 8.
 
 **Sidebar** — the XNAT browser on the left of the window.
 
 **Tool family / mode** — the Segmentation toolbox groups tools into families (Brush, Shape,
 Region…); a family's modes choose the exact tool. See chapter 8.
 
+**Toolbox** — the bottom of the Annotations side panel: the tools for the active container's
+type and their options. See chapter 8.
+
+**Unsaved indicator** — the disk and count at the top right of the Annotations side panel;
+amber while any annotation is unsaved; click it to review and save. See chapters 7 and 9.
+
+**Version conflict** — the annotation changed in XNAT since you opened it, so your save was not
+written; shown as a red ⚠ on its row. See chapter 9.
+
 **Viewport** — one image display surface. The **viewport area** holds one or more of them in a
 grid.
+

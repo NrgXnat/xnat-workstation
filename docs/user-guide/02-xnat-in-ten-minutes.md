@@ -66,7 +66,7 @@ and structures, and opening that scan opens them with it (chapter 4).
 
 Saving again **updates the same scan** rather than creating another one. If someone else has
 changed it since you opened it, the app tells you and lets you choose what to do instead of
-overwriting their work (chapter 13).
+overwriting their work (chapter 9).
 
 ## Signing in
 

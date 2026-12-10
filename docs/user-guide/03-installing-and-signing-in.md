@@ -1,7 +1,8 @@
 # 3. Installing and signing in
 
 > **Draft status.** Written from the code and packaging configuration on `main` (2026-12-10);
-> not yet walked through on a real install. Install files are as published for v0.7.0. To
+> not yet walked through on a real install. The sign-in screen and the sign-out questions were
+> checked in the built app (offline). Install files are as published for v0.7.0. To
 > verify:
 > - the Releases page URL once the repository moves to the NrgXnat organisation (TODO: link it
 >   in *Installing*);
@@ -151,7 +152,7 @@ of a long annotation. You will be signed out if:
 When that happens the app returns to the connect screen with **Session expired** or
 **Connection lost**. Sign in again and reopen your session. Annotations you had not saved are
 kept in a local backup while you work; when you reopen the session, the app offers to restore
-them (chapter 13).
+them (chapter 9).
 
 ## Signing out
 
@@ -161,7 +162,11 @@ unsaved annotations the app asks first:
 
 - **Save Draft** keeps a recoverable copy before signing you out; you are offered it the next
   time you open that session.
-- **Discard** asks you to confirm, then signs you out without keeping your changes.
+- **Discard** asks you to confirm (**Disconnect and discard unsaved annotations?**), then signs
+  you out without keeping your changes.
+
+The first question has no Cancel button. To stay signed in after all, click **Discard**, then
+**Cancel** in the confirmation.
 
 Signing out ends your session on the XNAT server as well as in the app. After browser sign-in it
 also ends the app's stored sign-in, so the next sign-in goes through your browser again. It does
