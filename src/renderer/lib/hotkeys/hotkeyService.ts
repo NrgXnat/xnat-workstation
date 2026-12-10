@@ -18,6 +18,7 @@ import type { LayoutType } from '@shared/types/viewer';
 import { DEFAULT_HOTKEY_MAP } from './defaultHotkeyMap';
 import { holdsKeyboard } from './keepFocusInViewports';
 import { useViewerStore } from '../../stores/viewerStore';
+import { requestLayout } from '../app/requestLayout';
 import { usePreferencesStore } from '../../stores/preferencesStore';
 import { useHudStore } from '../../stores/hudStore';
 import { useProbeStore } from '../../stores/probeStore';
@@ -211,7 +212,7 @@ function dispatchActionInner(action: HotkeyAction): boolean {
   // ─── Layout switching ───────────────────────────────────────
   const layoutType = LAYOUT_ACTION_MAP[action];
   if (layoutType) {
-    viewerState.setLayout(layoutType);
+    void requestLayout({ preset: layoutType }); // through the leave guard (proposal §4.2)
     return true;
   }
 

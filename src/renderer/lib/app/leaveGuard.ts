@@ -1,9 +1,10 @@
 /**
- * Leave guard (proposal §4.2) — run before a scan load mutates anything.
+ * Leave guard (proposal §4.2) — run before a scan load, or a layout change, mutates
+ * anything.
  *
- * Asks whether the load would leave any container with unsaved edits showing in no
+ * Asks whether the change would leave any container with unsaved edits showing in no
  * viewport at all, and if so blocks on the Save / Discard / Cancel dialog. Cancel aborts
- * the load. Clean orphans are unloaded silently; there is nothing to lose.
+ * the change. Clean orphans are unloaded silently; there is nothing to lose.
  *
  * This replaces `segmentationManager.applySessionSwitch`'s retain-dirty-forever rule.
  * Retention never lost work, but it produced containers listed in the panel while
@@ -12,13 +13,15 @@
  * previous image it is associated with".
  *
  * Kept out of App.tsx so the live-state gathering is testable on its own; the pure
- * decision lives in sessionLifecycle.decideOrphans.
+ * decision lives in sessionLifecycle.decideOrphans (decideLayoutOrphans below for a
+ * layout change).
  */
 import {
   decideOrphans,
   containersNeedingDecision,
   containersToUnload,
   type AttachedContainerRef,
+  type OrphanDecision,
   type PendingViewportLoad,
 } from '../annotations/sessionLifecycle';
 import { viewportIdsForContainer, isContainerNativeToViewport } from '../cornerstone/unifiedSegService';
@@ -33,17 +36,19 @@ import { requestLeaveDecision } from '../../stores/leavePromptStore';
 /**
  * Every loaded container, with the viewports it currently renders on.
  *
- * `replacingViewportId` is the viewport whose images are about to change. It matters for
- * one case: a container Cornerstone reports NO attachment for. That is common — a contour
- * container between representations, a multi-layer group with no painted sub-seg yet — and
- * treating it as "shown nowhere, so not leaving" means a scan switch silently walks over
- * unsaved work. When the attachment is unreadable, the container's own spatial identity
- * decides instead: if it is native to the viewport being replaced, it belongs to the scan
- * on the way out and is leaving with it.
+ * `replacing` is the viewport whose images are about to change (a scan load), or the
+ * viewports about to close (a layout change). It matters for one case: a container
+ * Cornerstone reports NO attachment for. That is common — a contour container between
+ * representations, a multi-layer group with no painted sub-seg yet — and treating it as
+ * "shown nowhere, so not leaving" means a scan switch silently walks over unsaved work.
+ * When the attachment is unreadable, the container's own spatial identity decides
+ * instead: if it is native to a viewport being replaced, it belongs to the scan on the
+ * way out and is leaving with it.
  */
 export function attachedContainers(
-  replacingViewportId?: string | null,
+  replacing?: string | string[] | null,
 ): (AttachedContainerRef & { label: string })[] {
+  const replacingIds = replacing == null ? [] : Array.isArray(replacing) ? replacing : [replacing];
   const { segmentations, xnatOriginMap } = useSegmentationStore.getState();
   const { srContainers } = useAnnotationStore.getState();
   const { dirtySegIds } = useSegmentationManagerStore.getState();
@@ -59,11 +64,11 @@ export function attachedContainers(
       // attachment is treated as "still shown somewhere", the safe direction.
       return ['unknown'];
     }
-    if (ids.length > 0 || !replacingViewportId) return ids;
+    if (ids.length > 0 || replacingIds.length === 0) return ids;
     try {
-      // Unreadable attachment: fall back to identity. Native to the viewport being
+      // Unreadable attachment: fall back to identity. Native to a viewport being
       // replaced ⇒ it is this scan's annotation and is leaving with it.
-      return isContainerNativeToViewport(containerId, replacingViewportId) ? [replacingViewportId] : [];
+      return replacingIds.filter((vp) => isContainerNativeToViewport(containerId, vp) === true);
     } catch {
       return [];
     }
@@ -87,7 +92,7 @@ export function attachedContainers(
     containerId: c.id,
     sessionId: c.sessionId ?? fallbackSessionId,
     dirty: !!dirtySegIds[c.id],
-    viewportIds: replacingViewportId ? [replacingViewportId] : [],
+    viewportIds: replacingIds,
     label: c.label,
   }));
 
@@ -118,15 +123,14 @@ async function saveContainers(containerIds: string[]): Promise<void> {
 export type LeaveGuardOutcome = 'proceed' | 'cancel';
 
 /**
- * @param leavingLabel what the dialog names as being left ("scan 4", a session label).
- * @returns 'cancel' when the user aborted — the caller must return without loading.
+ * Ask about the containers that need a decision, then unload every orphan. Shared by a
+ * scan load and a layout change, which differ only in what they take off the screen.
  */
-export async function guardLoad(
-  load: PendingViewportLoad,
+async function decideAndUnload(
+  containers: (AttachedContainerRef & { label: string })[],
+  decisions: OrphanDecision[],
   leavingLabel?: string,
 ): Promise<LeaveGuardOutcome> {
-  const containers = attachedContainers(load.viewportId);
-  const decisions = decideOrphans({ load, containers });
   const needDecision = new Set(containersNeedingDecision(decisions));
 
   if (needDecision.size > 0) {
@@ -150,4 +154,51 @@ export async function guardLoad(
     }
   }
   return 'proceed';
+}
+
+/**
+ * @param leavingLabel what the dialog names as being left ("scan 4", a session label).
+ * @returns 'cancel' when the user aborted — the caller must return without loading.
+ */
+export async function guardLoad(
+  load: PendingViewportLoad,
+  leavingLabel?: string,
+): Promise<LeaveGuardOutcome> {
+  const containers = attachedContainers(load.viewportId);
+  return decideAndUnload(containers, decideOrphans({ load, containers }), leavingLabel);
+}
+
+/**
+ * The orphan rule for a layout change, pure like decideOrphans: a container leaves when
+ * every viewport showing it closes (or switches to another panel's images). One still
+ * shown on a remaining viewport is kept, and one shown nowhere is not this change's to
+ * take away.
+ */
+export function decideLayoutOrphans(
+  containers: AttachedContainerRef[],
+  closingViewportIds: string[],
+): OrphanDecision[] {
+  const closing = new Set(closingViewportIds);
+  return containers.map((c) => {
+    if (c.viewportIds.length === 0 || c.viewportIds.some((vp) => !closing.has(vp))) {
+      return { containerId: c.containerId, disposition: 'keep' };
+    }
+    return { containerId: c.containerId, disposition: c.dirty ? 'prompt' : 'unload' };
+  });
+}
+
+/**
+ * Leave guard for a layout change (proposal §4.2), run before the layout is applied.
+ * `closingViewportIds` are the viewports whose content goes away. MPR → 1×1 of the same
+ * scan closes three planes but leaves the scan on panel_0, so it asks nothing.
+ *
+ * @returns 'cancel' when the user aborted — the caller must keep the old layout.
+ */
+export async function guardLayoutChange(
+  closingViewportIds: string[],
+  leavingLabel?: string,
+): Promise<LeaveGuardOutcome> {
+  if (closingViewportIds.length === 0) return 'proceed';
+  const containers = attachedContainers(closingViewportIds);
+  return decideAndUnload(containers, decideLayoutOrphans(containers, closingViewportIds), leavingLabel);
 }
