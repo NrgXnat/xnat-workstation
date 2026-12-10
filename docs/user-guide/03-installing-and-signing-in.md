@@ -41,7 +41,7 @@ on the project GitHub.
 
 | Platform | Download | Install |
 |---|---|---|
-| macOS (Apple silicon) | [`XNAT-Workstation-0.7.0-arm64.dmg`](https://github.com/danielmarcus/xnat-workstation/releases/download/v0.7.0/XNAT-Workstation-0.7.0-arm64.dmg) | Open the `.dmg` and drag **XNAT Workstation** to Applications. (The `-arm64.zip` holds the same app, and is what automatic updates use.) |
+| macOS (Apple silicon) | [`XNAT-Workstation-0.7.0-arm64.dmg`](https://github.com/danielmarcus/xnat-workstation/releases/download/v0.7.0/XNAT-Workstation-0.7.0-arm64.dmg) | Open the `.dmg` and drag **XNAT Workstation** to Applications. |
 | Windows | [`XNAT-Workstation-0.7.0-x64-setup.exe`](https://github.com/danielmarcus/xnat-workstation/releases/download/v0.7.0/XNAT-Workstation-0.7.0-x64-setup.exe) | Run it and follow the installer. |
 | Windows, without installing | [`XNAT-Workstation-0.7.0-x64-portable.exe`](https://github.com/danielmarcus/xnat-workstation/releases/download/v0.7.0/XNAT-Workstation-0.7.0-x64-portable.exe) | Run it directly; nothing is installed. Useful where you cannot install software. |
 | Linux, any distribution | [`XNAT-Workstation-0.7.0-x86_64.AppImage`](https://github.com/danielmarcus/xnat-workstation/releases/download/v0.7.0/XNAT-Workstation-0.7.0-x86_64.AppImage) | Make it executable (`chmod +x`, or the file's *Properties › Permissions*) and run it. |
