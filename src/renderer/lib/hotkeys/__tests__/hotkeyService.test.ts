@@ -494,6 +494,25 @@ describe('hotkeyService', () => {
     expect(viewerState.setActiveViewport).toHaveBeenLastCalledWith('panel_2');
   });
 
+  it('Tab cycles the MPR viewports (the unified layout), not the stale grid', async () => {
+    const { DEFAULT_HOTKEY_MAP } = await import('../defaultHotkeyMap');
+    hotkeyService.setHotkeyMap({ ...DEFAULT_HOTKEY_MAP });
+    hotkeyService.install();
+
+    // MPR is set on the unified layout only; viewerStore still holds the 1×1 grid.
+    viewerState.layoutConfig = { rows: 1, cols: 1, panelCount: 1 };
+    useUnifiedLayoutStore.getState().setPreset('mpr-2x2');
+    dispatchKey({ key: 'Tab' });
+    expect(viewerState.setActiveViewport).toHaveBeenLastCalledWith('panel_1');
+
+    // And a 1×1 unified layout has nothing to cycle, whatever viewerStore says.
+    vi.clearAllMocks();
+    viewerState.layoutConfig = { rows: 2, cols: 2, panelCount: 4 };
+    useUnifiedLayoutStore.getState().setPreset('single');
+    dispatchKey({ key: 'Tab' });
+    expect(viewerState.setActiveViewport).not.toHaveBeenCalled();
+  });
+
   it('handles stack slice navigation via viewportService', () => {
     hotkeyService.setHotkeyMap({
       'slice.prev': [{ key: 'ArrowUp' }],

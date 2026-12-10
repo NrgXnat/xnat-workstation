@@ -31,6 +31,8 @@ import { segmentationService } from '../cornerstone/segmentationService';
 import { unifiedSegService } from '../cornerstone/unifiedSegService';
 import { unifiedToolService } from '../cornerstone/unifiedToolService';
 import { modalityOfPanel } from '../cornerstone/activeModality';
+import { viewportLayoutService } from '../cornerstone/viewportLayoutService';
+import { useUnifiedLayoutStore } from '../../stores/unifiedLayoutStore';
 
 // ─── Reverse Lookup Table ─────────────────────────────────────────
 
@@ -379,14 +381,30 @@ function dispatchActionInner(action: HotkeyAction): boolean {
 }
 
 /**
+ * The grid of viewports on screen — the UNIFIED layout's, which is what the viewport
+ * area renders. viewerStore's layoutConfig follows only the grid presets, so in MPR it
+ * still said 1×1 and Tab did nothing.
+ */
+function visibleGrid(): { rows: number; cols: number } {
+  const layout = useUnifiedLayoutStore.getState().layout;
+  switch (layout.kind) {
+    case 'grid': return { rows: layout.rows, cols: layout.cols };
+    case 'single':
+    case 'mpr-2x2': return viewportLayoutService.presetGrid(layout.kind);
+    // “2D + 3D QC”: one 2D viewport beside its own 3D render — nothing to cycle between.
+    case 'qc-3d': return { rows: 1, cols: 1 };
+  }
+}
+
+/**
  * Make the next (step 1) or previous (step -1) viewport, clockwise, the active one.
  */
 function cycleViewport(
   viewerState: ReturnType<typeof useViewerStore.getState>,
   step: 1 | -1,
 ): boolean {
-  const { rows, cols, panelCount } = viewerState.layoutConfig;
-  if (panelCount <= 1) return true;
+  const { rows, cols } = visibleGrid();
+  if (rows * cols <= 1) return true;
   const order = buildClockwisePanelOrder(rows, cols);
   const currentIdx = order.indexOf(viewerState.activeViewportId);
   // Not in the order (none active): Tab starts at the first viewport, Shift+Tab the last.

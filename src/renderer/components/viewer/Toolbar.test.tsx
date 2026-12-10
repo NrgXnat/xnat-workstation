@@ -6,6 +6,7 @@ import { BUILT_IN_PROTOCOLS } from '@shared/types/hangingProtocol';
 import Toolbar from './Toolbar';
 import { useViewerStore } from '../../stores/viewerStore';
 import { useSegmentationStore } from '../../stores/segmentationStore';
+import { useUnifiedLayoutStore } from '../../stores/unifiedLayoutStore';
 
 const segmentationServiceMock = vi.hoisted(() => ({
   undo: vi.fn(),
@@ -19,12 +20,29 @@ vi.mock('../../lib/cornerstone/segmentationService', () => ({
 function resetStores(): void {
   useViewerStore.setState(useViewerStore.getInitialState(), true);
   useSegmentationStore.setState(useSegmentationStore.getInitialState(), true);
+  useUnifiedLayoutStore.setState(useUnifiedLayoutStore.getInitialState(), true);
 }
 
 describe('Toolbar', () => {
   beforeEach(() => {
     resetStores();
     vi.clearAllMocks();
+  });
+
+  it('the layout button names the MPR and 2D + 3D layouts and highlights no grid preset in them', async () => {
+    const user = userEvent.setup();
+    useViewerStore.setState({ ...useViewerStore.getState(), layout: '1x1', layoutConfig: { rows: 1, cols: 1, panelCount: 1 } });
+    useUnifiedLayoutStore.getState().setPreset('mpr-2x2');
+    const { unmount } = render(<Toolbar />);
+    const button = screen.getByRole('button', { name: 'Viewport layout' });
+    expect(button).toHaveTextContent('MPR');
+    await user.click(button);
+    expect(screen.getByRole('button', { name: '1 x 1' })).toHaveAttribute('aria-pressed', 'false');
+    unmount();
+
+    useUnifiedLayoutStore.getState().setLayout({ kind: 'qc-3d', source: 'panel_0' });
+    render(<Toolbar />);
+    expect(screen.getByRole('button', { name: 'Viewport layout' })).toHaveTextContent('2D + 3D');
   });
 
   it('dispatches core toolbar actions to viewer store and callbacks', async () => {
