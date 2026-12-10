@@ -43,9 +43,6 @@ export interface MemberRowProps {
    */
   capturing?: boolean;
   capturedDraft?: string | null;
-  autoEdit?: boolean;
-  /** Called once after a freshly-created row enters edit mode (clears the pending flag). */
-  onEditConsumed?: () => void;
   /** Settings color sequence (palette swatches offered in the color picker). */
   palette?: [number, number, number, number][];
   /** Click on the row: make this member active (the draw target). */
@@ -83,7 +80,7 @@ function hexToRgba(hex: string): [number, number, number, number] | null {
 export default function MemberRow(props: MemberRowProps) {
   const {
     member, visibility, lockState, active, provenance, eligibility = 'native',
-    sourceSeriesLabel, metric, empty, capturing, capturedDraft, autoEdit, onEditConsumed, palette, onActivate, onCycleVisibility, onToggleLock, onDelete, onRename, onCommitName, onColorChange,
+    sourceSeriesLabel, metric, empty, capturing, capturedDraft, palette, onActivate, onCycleVisibility, onToggleLock, onDelete, onRename, onCommitName, onColorChange,
   } = props;
 
   const differentFor = eligibility === 'different-for';
@@ -109,12 +106,8 @@ export default function MemberRow(props: MemberRowProps) {
       inputRef.current.select();
     }
   }, [editing]);
-  // Create does NOT open an input here any more — see ContainerRow. The name is typed
-  // through the capture layer (`capturedDraft`) with focus left on the viewport.
-  useEffect(() => {
-    if (autoEdit) onEditConsumed?.();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autoEdit]);
+  // Create and Add member do NOT open an input here — see ContainerRow. The name is
+  // typed through the capture layer (`capturedDraft`) with focus left on the viewport.
   const commit = () => {
     setEditing(false);
     const next = draft.trim();

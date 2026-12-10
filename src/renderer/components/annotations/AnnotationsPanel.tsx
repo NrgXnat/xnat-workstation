@@ -264,9 +264,6 @@ export default function AnnotationsPanel({ activeViewportId, sourceImageIds }: A
           capturedContainerDraft={panel.capturedContainerDraft}
           capturingMemberKey={panel.capturingMemberKey}
           capturedMemberDraft={panel.capturedMemberDraft}
-          autoEditContainerId={panel.autoEditContainerId}
-          autoEditMemberKey={panel.autoEditMemberKey}
-          onEditConsumed={panel.onEditConsumed}
         />
       </AnnotationsSidePanel>
       {finder}

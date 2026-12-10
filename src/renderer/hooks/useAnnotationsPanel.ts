@@ -153,13 +153,6 @@ export function useAnnotationsPanel(activeViewportId: string, sourceImageIds: st
   const activeTool = useViewerStore((s) => s.activeTool);
 
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
-  // Create-in-edit-mode (D7.6): a freshly-created container/member starts in inline
-  // rename; cleared once the row consumes it (onEditConsumed).
-  const [autoEditContainerId, setAutoEditContainerId] = useState<string | null>(null);
-  const [autoEditMemberKey, setAutoEditMemberKey] = useState<string | null>(null);
-  // On create, after the container name is accepted, advance to editing its default
-  // member's name (two-step create: container → member). Holds the pending member.
-  const [createFlow, setCreateFlow] = useState<{ containerId: string; memberKey: string } | null>(null);
   /**
    * The create naming sequence: type the container name, Enter, type the member name,
    * Enter — with DOM focus left on the VIEWPORT the whole time.
@@ -476,7 +469,15 @@ export function useAnnotationsPanel(activeViewportId: string, sourceImageIds: st
           const idx = await addMember(id);
           if (idx == null) return;
           activateAndBridge(id, String(idx));
-          setAutoEditMemberKey(`${id} ${idx}`); // create-in-edit-mode (D7.6)
+          // Name it the way create names a container: the keyboard goes back to the
+          // viewport and keystrokes are captured into the new member's label (D7.6).
+          setCollapsed((prev) => {
+            const next = new Set(prev);
+            next.delete(id); // the new member row must be visible to be named
+            return next;
+          });
+          hotkeyService.focusActiveViewport();
+          setNaming({ stage: 'member', containerId: id, memberKey: `${id} ${idx}`, draft: '', touched: false });
         } catch (err) {
           console.error('[annotationsPanel] add member failed:', err);
         }
@@ -583,22 +584,9 @@ export function useAnnotationsPanel(activeViewportId: string, sourceImageIds: st
       setDeleteServerId(id);
     },
     onRenameContainer: (id, name) => { renameContainer(id, name); },
-    onContainerEditCommit: (id) => {
-      // Two-step create: once the freshly-created container's name is accepted, advance
-      // to editing its default member's name (D7.6) — focus moves label → label.
-      if (createFlow?.containerId === id) {
-        setCollapsed((prev) => {
-          const next = new Set(prev);
-          next.delete(id); // ensure the member row is visible to receive the edit
-          return next;
-        });
-        setAutoEditMemberKey(createFlow.memberKey);
-        setCreateFlow(null);
-        return;
-      }
-      // No member step follows (an SR create, which has no default member, or a plain
-      // double-click rename): the naming edit is done, so return the keyboard to the
-      // viewport rather than leaving it stranded in the panel.
+    onContainerEditCommit: () => {
+      // A double-click rename was accepted: return the keyboard to the viewport rather
+      // than leaving it stranded in the panel. (Create names by capture, not an editor.)
       hotkeyService.focusActiveViewport();
     },
     onActivateMember: (cid, mid) => {
@@ -921,12 +909,6 @@ export function useAnnotationsPanel(activeViewportId: string, sourceImageIds: st
     capturedContainerDraft: naming?.stage === 'container' && naming.touched ? naming.draft : null,
     capturingMemberKey: naming?.stage === 'member' ? naming.memberKey : null,
     capturedMemberDraft: naming?.stage === 'member' && naming.touched ? naming.draft : null,
-    autoEditContainerId,
-    autoEditMemberKey,
-    onEditConsumed: () => {
-      setAutoEditContainerId(null);
-      setAutoEditMemberKey(null);
-    },
     // selection / expand resolvers
     isExpanded: (id: string) => !collapsed.has(id),
     isActive: (cid: string, mid: string) => activeMember?.containerId === cid && activeMember?.memberId === mid,
