@@ -39,7 +39,7 @@ For the per-tool reference table (every annotation tool, its tooltip and its con
 
 - **Bold** names a control exactly as it appears on screen: **Sign In with XNAT**, **Import**.
 - `›` is a path through menus or settings: **Settings › Updates**.
-- ⌘ is the macOS Command key; on Windows and Linux use Ctrl where the guide says ⌘. Where the
-  guide says **Ctrl** (undo, copy, paste), it means Ctrl on every platform, macOS included.
+- ⌘ is the macOS Command key. Where a shortcut differs between platforms the guide gives
+  both, for example **Ctrl+Z** (**⌘Z** on macOS).
 - Notes marked *Draft status* are for the people writing and checking this guide, and are
   removed before release.

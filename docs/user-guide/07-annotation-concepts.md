@@ -35,10 +35,10 @@ individual measurements of a measurement report.
 So a liver study might have one Segmentation container, *Liver*, with members *Right lobe*,
 *Left lobe* and *Lesion 1*; and a Measurement container with three lengths.
 
-![The Annotations side panel listing three containers: the Segmentation "Liver" with its segment "Lesion 1" (0.6 cm³), the Structure "Structure 2" with "ROI 1", and the Measurement "Measurement" with a 50.3 mm length. Each container shows an amber unsaved dot.](images/ch7-annotations-list.png)
+![The Annotations side panel listing three containers: the Segmentation "Liver" with its segment "Lesion 1" (0.6 cm³), the Structure "Structure 1" with "ROI 1", and the Measurement "Measurement 1" with a 50.3 mm length. Each container shows an amber unsaved dot.](images/ch7-annotations-list.png)
 
-New containers and members get default names — *Segmentation 1* / *Segment 1*, *Structure 2* /
-*ROI 1*, *Measurement* / the measurement's kind (*Length*, *Angle*…) — which you can type over
+New containers and members get default names — *Segmentation 1* / *Segment 1*, *Structure 1* /
+*ROI 1*, *Measurement 1* / the measurement's kind (*Length*, *Angle*…) — which you can type over
 as you create them (chapter 8) or change later by double-clicking the name.
 
 ### The active member
@@ -83,7 +83,9 @@ segment's volume (*0.6 cm³*), a length (*50.3 mm*) — and:
 ### Removing a container
 
 The **×** at the end of a container row removes it from the workstation **only** — it does not
-touch anything saved in XNAT, and it does not ask first. To delete a saved annotation from
+touch anything saved in XNAT. If the container has unsaved changes, the app asks first
+(**Delete "…"?** — **Cancel** or **Delete**), because they cannot be got back; a container with
+nothing unsaved is removed at once. To delete a saved annotation from
 XNAT, use **Delete from XNAT…** in its ⋮ menu (chapter 9). An approved container cannot be
 removed until its approval is revoked.
 
@@ -136,11 +138,7 @@ the app stops and asks:
 
 The dialog names each annotation, so you can see exactly what is at stake. Opening a scan into
 a *second* viewport, while the first still shows the annotation's scan, takes nothing out of
-view and normally does not ask.
+view and does not ask.
 
-> **Known issue.** In testing, a Measurement with unsaved changes did trigger this dialog when
-> its scan was opened into a second viewport, although it stayed in view. Choosing **Cancel**
-> is safe.
-
-Changing to a smaller layout does not ask straight away; the question comes with the next scan
-you open — see [chapter 6](06-layouts-and-mpr.md#choosing-a-layout).
+Changing to a smaller layout asks the same question when it would close the only viewport
+showing unsaved work — see [chapter 6](06-layouts-and-mpr.md#choosing-a-layout).

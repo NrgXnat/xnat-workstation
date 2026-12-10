@@ -23,12 +23,10 @@ From the keyboard, **1**, **2**, **3** and **4** switch to 1×1, 1×2, 2×1 and 
 ![The layout menu, with the presets 1 × 1, 1 × 2, 2 × 1 and 2 × 2 and the Custom Grid row and column fields.](images/ch6-layout-menu.png)
 
 Viewports keep the scans they already show when you add more; the new ones start empty. When
-you go back to fewer viewports, the ones at the end are closed, without asking.
-
-> **Unsaved work on a closed viewport.** Changing to a smaller layout does not ask about unsaved
-> annotations on the scans it closes. They are not lost: they stay counted in the Annotations
-> side panel's unsaved indicator, where you can save them (chapter 9), and the next time you open
-> a scan the app asks what to do with them (chapter 7). Saving first is simplest.
+you go back to fewer viewports, the ones at the end are closed. If that would leave an
+annotation with unsaved changes shown in no viewport, the app asks first — **Save**,
+**Discard** or **Cancel** (keep the layout as it was); see chapter 7, *Leaving a scan with
+unsaved work*. Closing viewports whose scans are still shown elsewhere does not ask.
 
 **Hanging** on the toolbar lays out several scans of the session at once by a standard
 arrangement — see [chapter 4](04-finding-and-opening-images.md#opening-a-scan).
@@ -43,7 +41,7 @@ compare two scans:
 3. Click the right viewport and open the second.
 
 Or drag a scan from the XNAT browser straight onto the viewport you want. **Tab** moves the
-active viewport on to the next one, clockwise.
+active viewport on to the next one, clockwise, and **Shift+Tab** back.
 
 You can also open the **same** scan in two viewports — for example to look at the same slice at
 two window settings. Each viewport has its own slice, window/level, zoom and transforms, but
@@ -86,7 +84,9 @@ greyed out for a scan with a single image.
 Reformatting needs a scan whose slices form a regular volume. A series that mixes orientations
 — a three-plane localizer, say — opens as a plain stack.
 
-To leave MPR, choose another layout from the layout menu or press **1**–**4**.
+While MPR is showing, the layout button reads **MPR**, and **Tab** / **Shift+Tab** move between
+the four viewports. To leave MPR, choose another layout from the layout menu or press
+**1**–**4**.
 
 ## What is shared between viewports, and what isn't
 

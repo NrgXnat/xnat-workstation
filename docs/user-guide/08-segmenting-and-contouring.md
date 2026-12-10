@@ -47,8 +47,8 @@ To rename later, **double-click** a container's or member's name, type, and pres
 ### Adding more members
 
 Click **+** on the container's row. The new member (*Segment 2*, *ROI 2*) becomes the active
-one; double-click it to name it. (Typing straight away does not name it — your keystrokes go to
-the keyboard shortcuts.)
+one, and you can name it straight away by typing, as for a new container: type the name and
+press **Enter**, or **Esc** to keep the default.
 
 ### Measuring without creating first
 
@@ -192,8 +192,8 @@ or each contour of an ROI.
 | Clear the selection | Click empty image. Changing slice also clears it |
 | Select a piece of another member | Click it — that member becomes the active one |
 | Delete the selection | **Delete** (or **Backspace**) |
-| Copy the selection | **Ctrl+C**. With nothing selected, this copies all of the active member's pieces on this slice |
-| Paste | Go to another slice and press **Ctrl+V**. The pieces are pasted into the same member, in the same place |
+| Copy the selection | **Ctrl+C** (**⌘C** on macOS). With nothing selected, this copies all of the active member's pieces on this slice |
+| Paste | Go to another slice and press **Ctrl+V** (**⌘V**). The pieces are pasted into the same member, in the same place |
 | Move the selection | Drag a selected piece; the whole selection moves within the slice |
 
 ![A painted island selected with the Select tool, shown with a solid outline in the segment's colour.](images/ch8-select-island.png)
@@ -203,8 +203,8 @@ not changed.
 
 ## Undo and redo
 
-**Ctrl+Z** undoes and **Ctrl+Shift+Z** redoes — on macOS too: these use the **Ctrl** key, not
-⌘. The **Undo** and **Redo** buttons on the toolbar do the same.
+**Ctrl+Z** undoes and **Ctrl+Shift+Z** redoes (**⌘Z** and **⌘⇧Z** on macOS). The **Undo** and
+**Redo** buttons on the toolbar do the same.
 
 Undo works **per container**: it steps back through the changes of the *active* container only.
 To undo something in another annotation, click its row first. A committed operation, a paste
@@ -225,8 +225,8 @@ or a delete of several pieces is one step.
 | **M** | Hide / show the active segmentation's masks |
 | **X** | Open Cleanup |
 | **L** / **A** / **D** / **T** | Length / Angle / Probe / Arrow |
-| **Ctrl+Z** / **Ctrl+Shift+Z** | Undo / redo (active container) |
-| **Ctrl+C** / **Ctrl+V** | Copy / paste the selection |
+| **Ctrl+Z** / **Ctrl+Shift+Z** (**⌘Z** / **⌘⇧Z**) | Undo / redo (active container) |
+| **Ctrl+C** / **Ctrl+V** (**⌘C** / **⌘V**) | Copy / paste the selection |
 | **Delete**, **Backspace** | Delete the selection; while placing contour points, remove the last point |
 | **Enter** / **Esc** | Accept / discard a preview; finish / stop naming |
 | **Shift+Space** | Start / stop the segmentation review flythrough |

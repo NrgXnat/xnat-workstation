@@ -21,8 +21,8 @@ with local test files rather than a live XNAT server.)*
 
 A **viewport** is one image display. A scan you open appears in the **active viewport** — the
 one with a thin light-grey outline. With a single viewport the outline is always there; with
-several (chapter 6), click a viewport to make it active, or press **Tab** to move to the next
-one. Tools, keyboard shortcuts and the Annotations side panel all act on the active viewport.
+several (chapter 6), click a viewport to make it active, or press **Tab** (**Shift+Tab** to go back) to move
+between them. Tools, keyboard shortcuts and the Annotations side panel all act on the active viewport.
 
 Inactive viewports have no outline at all. That is deliberate: the one outlined viewport is the
 one that will respond.
@@ -72,7 +72,7 @@ The toolbar runs the full width of the window. From left to right:
 | Group | Controls |
 |---|---|
 | Connection and files | The server and your username (with the disconnect button), **Import**, **Export**, **Favorites** |
-| Layout | The layout menu (shows the current layout, e.g. **1×1**) and **Hanging** — chapter 6 |
+| Layout | The layout menu (shows the current layout, e.g. **1×1**, or **MPR**) and **Hanging** — chapter 6 |
 
 ![The middle of the toolbar: Crosshairs, Pan, Zoom, Window/Level (selected), Presets, Invert, then Rotate, Flip horizontal, Flip vertical, Reset, then Undo and Redo, then Play cine and the frame-rate slider at 15 fps.](images/ch5-toolbar-middle.png)
 
@@ -112,8 +112,9 @@ of the intensity range shown — narrow for high contrast, wide to see everythin
   | PT | Default 10000/5000 · Hot 6000/3000 |
 
   MR and PET intensities depend on the acquisition, so their presets are only starting points.
-- **Ctrl+1** to **Ctrl+5** apply the first five CT presets — Soft Tissue, Lung, Bone, Brain,
-  Abdomen.
+- **Ctrl+1** to **Ctrl+5** apply the first five presets of the scan's modality, in the order
+  of the menu — for CT, Soft Tissue, Lung, Bone, Brain, Abdomen. Where the modality has fewer
+  presets (MR has four, PET two), the extra keys do nothing.
 
 ![The Presets menu open on a CT scan, listing Soft Tissue, Lung, Bone, Brain, Abdomen and Mediastinum with their window and level values.](images/ch5-wl-presets.png)
 
@@ -195,12 +196,12 @@ Shortcuts act on the active viewport. They do nothing while you are typing in a 
 | **Shift+R** | Rotate 90° |
 | **H / V** | Flip horizontal / vertical |
 | **I** | Invert |
-| **Ctrl+1 … Ctrl+5** | CT window presets |
+| **Ctrl+1 … Ctrl+5** | Window presets 1–5 for the scan's modality |
 | **Space** | Start / stop cine |
 | **Q** (hold) | Show the intensity under the cursor |
 | **Shift+H** | Hide / show identifying fields |
 | **1 / 2 / 3 / 4** | Layout 1×1 / 1×2 / 2×1 / 2×2 (chapter 6) |
-| **Tab** | Next viewport |
+| **Tab** / **Shift+Tab** | Next / previous viewport |
 | **G** | Show / hide the Annotations side panel |
 
 Annotation shortcuts are in chapter 8. **Settings › Hotkeys** lets you change any of them; your

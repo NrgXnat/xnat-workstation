@@ -165,9 +165,7 @@ unsaved annotations the app asks first:
   time you open that session.
 - **Discard** asks you to confirm (**Disconnect and discard unsaved annotations?**), then signs
   you out without keeping your changes.
-
-The first question has no Cancel button. To stay signed in after all, click **Discard**, then
-**Cancel** in the confirmation.
+- **Cancel** (or **Esc**) keeps you signed in, with your work as it was.
 
 Signing out ends your session on the XNAT server as well as in the app. After browser sign-in it
 also ends the app's stored sign-in, so the next sign-in goes through your browser again. It does

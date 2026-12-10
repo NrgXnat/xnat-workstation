@@ -25,9 +25,9 @@ Sign-in problems have their own table in
 | The create buttons in the Annotations side panel are greyed out | Open a scan in the active viewport first; an annotation always belongs to a scan (chapter 7) |
 | Drawing does nothing | Check, in order: the active viewport shows the scan the annotation was drawn on; the member is not **locked** (padlock) and the container is not **approved** (green ✓); a drawing tool is selected (**Esc** switches to Window/Level); for a Segmentation, **M** has not hidden the masks |
 | An annotation has disappeared | It is shown only on viewports showing its own scan — click a viewport with that scan. Check the eye on its rows, and **Hide all** / **Show all** in the ⋮ menu |
-| Typing the new annotation's name changed tools instead | Naming by typing works right after creating a container. For a member added with **+**, and for renaming, double-click the name (chapter 8) |
+| Typing the new annotation's name changed tools instead | Naming by typing works right after creating a container or adding a member with **+**, until you press **Enter** or **Esc** or click elsewhere. To rename later, double-click the name (chapter 8) |
 | **Region** is dashed and cannot be chosen | It needs WebGPU, which this computer does not provide. Use the **Seeded segmentation** operation instead |
-| Undo does nothing, or undoes the wrong thing | Undo is **Ctrl+Z** on every computer, including macOS (not ⌘Z), and works on the **active** container only — click a row of the annotation you want to undo first (chapter 8) |
+| Undo does nothing, or undoes the wrong thing | Undo is **Ctrl+Z** (**⌘Z** on macOS) and works on the **active** container only — click a row of the annotation you want to undo first (chapter 8) |
 | A preview was dropped by itself | A preview is discarded if the segment changes under it — a brush stroke, an undo. Run it again |
 | A keyboard shortcut does nothing | Shortcuts are ignored while a text field has the cursor; click the image first. If you changed it in **Settings › Hotkeys**, the old key no longer works (chapter 12) |
 

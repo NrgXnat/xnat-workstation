@@ -9,10 +9,10 @@
 Shortcuts act on the **active viewport**. None of them fire while you are typing in a text field
 — a filter, a name, a number — so typing never sets off a tool. Every shortcut in the first
 table can be changed in **Settings › Hotkeys** ([chapter 12](12-settings.md#hotkeys)); the
-*Settings name* column is how the action is listed there.
+*Settings name* column is how the action is listed there, and the group it is under.
 
-**Ctrl means Ctrl on every computer, macOS included** — undo is Ctrl+Z on a Mac too, not ⌘Z.
-The one exception is the tool finder, which answers to both ⌘K and Ctrl+K.
+On macOS, undo, redo, copy, paste and the tool finder also answer to ⌘ (⌘Z, ⌘⇧Z, ⌘C, ⌘V, ⌘K);
+the Ctrl forms work everywhere.
 
 ## Shortcuts you can change
 
@@ -20,60 +20,60 @@ The one exception is the tool finder, which answers to both ⌘K and Ctrl+K.
 
 | Key | Action | Settings name |
 |---|---|---|
-| **↑** or **←** | Previous slice | Slice Prev |
-| **↓** or **→** | Next slice | Slice Next |
-| **Page Up** / **Page Down** | Ten slices back / forward | Slice Prev Page / Slice Next Page |
-| **Home** / **End** | First / last slice | Slice First / Slice Last |
-| **Tab** (also **Shift+Tab**) | Make the next viewport active | Panel Next Viewport |
-| **1** / **2** / **3** / **4** | Layout 1×1 / 1×2 / 2×1 / 2×2 | Layout 1x1 … Layout 2x2 |
+| **↑** or **←** | Previous slice | Navigation › Previous slice |
+| **↓** or **→** | Next slice | Navigation › Next slice |
+| **Page Up** / **Page Down** | Ten slices back / forward | Navigation › Back 10 slices / Forward 10 slices |
+| **Home** / **End** | First / last slice | Navigation › First slice / Last slice |
+| **Tab** / **Shift+Tab** | Make the next / previous viewport active (clockwise; in MPR, its four viewports) | Navigation › Next viewport / Previous viewport |
+| **1** / **2** / **3** / **4** | Layout 1×1 / 1×2 / 2×1 / 2×2 | Layout › Layout 1 x 1 … Layout 2 x 2 |
 
 ### Viewing tools and display
 
 | Key | Action | Settings name |
 |---|---|---|
-| **W**, **Esc** | Window/Level tool | Tool Window Level |
-| **P** | Pan tool | Tool Pan |
-| **Z** | Zoom tool | Tool Zoom |
-| **C** | Crosshairs tool | Tool Crosshairs |
-| **S** | Scroll tool (left-drag moves through slices) | Tool Stack Scroll |
-| **=** (or **+**) / **−** | Zoom in / out | Viewport Zoom In / Viewport Zoom Out |
-| **R** | Reset the viewport | Viewport Reset |
-| **Shift+R** | Rotate 90° | Viewport Rotate90 |
-| **H** / **V** | Flip horizontal / vertical | Viewport Flip H / Viewport Flip V |
-| **I** | Invert the greyscale | Viewport Toggle Invert |
-| **Ctrl+1** … **Ctrl+5** | CT window presets: Soft Tissue, Lung, Bone, Brain, Abdomen | Preset Wl 0 … Preset Wl 4 |
-| **Space** | Start / stop cine | Viewport Toggle Cine |
-| **Q** (hold) | Show the intensity under the cursor | Probe Hold |
-| **Shift+H** | Hide / show identifying fields (PHI) | View Toggle Hide Phi |
-| **G** | Show / hide the Annotations side panel | Panel Toggle Segmentation |
+| **W**, **Esc** | Window/Level tool | Tools › Window/Level |
+| **P** | Pan tool | Tools › Pan |
+| **Z** | Zoom tool | Tools › Zoom |
+| **C** | Crosshairs tool | Tools › Crosshairs |
+| **S** | Scroll tool (left-drag moves through slices) | Tools › Scroll |
+| **=** (or **+**) / **−** | Zoom in / out | Viewport › Zoom in / Zoom out |
+| **R** | Reset the viewport | Viewport › Reset viewport |
+| **Shift+R** | Rotate 90° | Viewport › Rotate 90° |
+| **H** / **V** | Flip horizontal / vertical | Viewport › Flip horizontal / Flip vertical |
+| **I** | Invert the greyscale | Viewport › Invert grayscale |
+| **Ctrl+1** … **Ctrl+5** | Window presets 1–5 of the scan's modality, in menu order (CT: Soft Tissue, Lung, Bone, Brain, Abdomen); a number with no preset for that modality does nothing | Window presets › Window preset 1 … 5 |
+| **Space** | Start / stop cine | Viewport › Play / pause cine |
+| **Q** (hold) | Show the intensity under the cursor | Tools › Probe while held |
+| **Shift+H** | Hide / show identifying fields (PHI) | Viewport › Hide / show PHI |
+| **G** | Show / hide the Annotations side panel | Panels › Annotations panel |
 
 ### Annotating
 
 | Key | Action | Settings name |
 |---|---|---|
-| **⌘K** / **Ctrl+K** | Find a tool, mode or operation by name | Panel Find Tool |
-| **B** | Brush | Tool Brush |
-| **F** | Fill | Tool Paint Fill |
-| **O** | Contour (press again for the next boundary: Freehand, Spline, Live wire) | Tool Labelmap Edit With Contour |
-| **E** | Switch between Fill and Erase | Annotation Toggle Edit Mode |
-| **[** / **]** | Smaller / larger brush | Brush Decrease / Brush Increase |
-| **M** | Hide / show the active Segmentation's masks | Segmentation Toggle Masks |
-| **X** | Open Cleanup | Operation Cleanup |
-| **L** | Length measurement | Tool Length |
-| **A** | Angle measurement | Tool Angle |
-| **D** | Probe (intensity at a point) | Tool Probe |
-| **T** | Arrow with a label | Tool Arrow Annotate |
-| **Shift+Space** | Start / stop the review flythrough | Review Flythrough |
+| **⌘K** / **Ctrl+K** | Find a tool, mode or operation by name | Panels › Find a tool or operation |
+| **B** | Brush | Annotation › Brush |
+| **F** | Fill | Annotation › Paint Fill |
+| **O** | Contour (press again for the next boundary: Freehand, Spline, Live wire) | Annotation › Contour Fill (again: next boundary) |
+| **E** | Switch between Fill and Erase | Annotation › Fill / Erase mode |
+| **[** / **]** | Smaller / larger brush | Annotation › Smaller brush / Larger brush |
+| **M** | Hide / show the active Segmentation's masks | Annotation › Hide / show masks |
+| **X** | Open Cleanup | Annotation › Cleanup |
+| **L** | Length measurement | Annotation › Length |
+| **A** | Angle measurement | Annotation › Angle |
+| **D** | Probe (intensity at a point) | Tools › Probe |
+| **T** | Arrow with a label | Annotation › Arrow |
+| **Shift+Space** | Start / stop the review flythrough | Annotation › Review flythrough |
 
 ### Editing
 
 | Key | Action | Settings name |
 |---|---|---|
-| **Ctrl+Z** | Undo (in the active container) | Edit Undo |
-| **Ctrl+Shift+Z** | Redo | Edit Redo |
-| **Ctrl+C** | Copy the selection | Edit Copy |
-| **Ctrl+V** | Paste onto the slice on screen | Edit Paste |
-| **Delete**, **Backspace** | Delete the selection | Edit Delete |
+| **Ctrl+Z** (**⌘Z**) | Undo (in the active container) | Edit › Undo |
+| **Ctrl+Shift+Z** (**⌘⇧Z**) | Redo | Edit › Redo |
+| **Ctrl+C** (**⌘C**) | Copy the selection | Edit › Copy selection |
+| **Ctrl+V** (**⌘V**) | Paste onto the slice on screen | Edit › Paste |
+| **Delete**, **Backspace** | Delete the selection | Edit › Delete selection |
 
 ## Keys in particular situations
 
@@ -82,7 +82,7 @@ priority over the table above.
 
 | When | Key | Does |
 |---|---|---|
-| Just after creating an annotation | Letters, digits, **Backspace** | Type its name (chapter 8) |
+| Just after creating an annotation or adding a member | Letters, digits, **Backspace** | Type its name (chapter 8) |
 | | **Enter** | Accept the name and move on to the first member's name |
 | | **Esc** | Stop naming; the rest keep their default names |
 | Placing the points of a contour | **Backspace**, **Delete** | Remove the last point |
@@ -101,6 +101,7 @@ priority over the table above.
 | Pan or Zoom tool | **Shift** (held while dragging) | Do the other one |
 | The ⌘K finder is open | **↑** / **↓**, **Enter**, **Esc** | Move, choose, close |
 | An extension's full-window view is open | **Esc** | Back to the viewer |
+| Any dialog is open | **Esc** | Close it (as Cancel); no other shortcut reaches the image while a dialog is open |
 | The *Save before leaving…?* dialog | **Enter**, **Esc** | Cancel (stay where you are) |
 
 ## The mouse

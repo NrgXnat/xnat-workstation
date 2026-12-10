@@ -31,15 +31,16 @@ its default.
 
 ## Hotkeys
 
-![Settings › Hotkeys: the Action dropdown showing Annotation Toggle Edit Mode, the Key field "e", the CTRL, SHIFT, ALT and META checkboxes, the buttons Set Override, Clear Selected and Reset Hotkeys, "Default: e · Override: None", and an empty Current Overrides list.](images/ch12-settings-hotkeys.png)
+![Settings › Hotkeys: the Action dropdown showing Previous slice, the Key field "ArrowUp", the CTRL, SHIFT, ALT and META checkboxes, the buttons Set Override, Clear Selected and Reset Hotkeys, "Default: ArrowUp, ArrowLeft · Override: None", and an empty Current Overrides list.](images/ch12-settings-hotkeys.png)
 
 To change a shortcut:
 
-1. Choose the action in **Action**. Actions are listed by their internal names — *Tool Brush*,
-   *Viewport Toggle Invert*, *Slice Next*; [chapter 13](13-keyboard-shortcuts.md) lists them
-   with what they do. Below, **Default** shows the key it has now.
+1. Choose the action in **Action**. Actions are grouped — Navigation, Viewport, Layout, Tools,
+   Annotation, Edit, Panels, Window presets — and named as they appear elsewhere in the app;
+   [chapter 13](13-keyboard-shortcuts.md) lists them all. Below, **Default** shows the key it has
+   now.
 2. Type the new key in **Key** and tick any modifiers it needs (**CTRL**, **SHIFT**, **ALT**,
-   **META** — META is ⌘ on macOS, the Windows key on Windows).
+   **META** — shown as **⌘** on macOS; the Windows key on Windows).
 3. Click **Set Override**.
 
 The new key **replaces** the default one: the old key stops doing that action. Overrides are

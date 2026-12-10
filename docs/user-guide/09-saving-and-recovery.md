@@ -49,12 +49,13 @@ If the annotation was changed in XNAT since you opened it — a colleague saved 
 your save is not written. The row shows a red **⚠**; click it to open **Version conflict**:
 
 - **Keep local — overwrite server** saves your version over theirs.
-- **Discard local — reload server version** and **Inspect differences…** are shown but do not
-  work yet in this version (see the note below).
+- **Discard local — reload server version** throws your unsaved changes away and loads the
+  version now in XNAT into the same viewport, under the same name. If that version cannot be
+  loaded, the dialog says so and your version is kept.
+- **Cancel** (or **Esc**) closes the dialog and changes nothing; the ⚠ stays until you choose.
 
-> **Known issue.** In this version only **Keep local** does anything in the Version conflict
-> dialog. If you do not want to overwrite the other version, close the dialog, export yours
-> (**Export to DICOM…**, below) and talk to the colleague who saved the other one.
+To keep both versions, export yours first (**Export to DICOM…**, below), then choose **Discard
+local**.
 
 ## Approving an annotation
 

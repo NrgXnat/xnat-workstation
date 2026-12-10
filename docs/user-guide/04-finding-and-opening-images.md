@@ -66,8 +66,8 @@ unusually may not offer one. **Hanging** is greyed out when none applies.
 If what you are about to open would leave an annotation with unsaved changes **no longer shown
 in any viewport**, the app asks first: **Save**, **Discard**, or **Cancel** (stay where you
 are). Opening a scan into a *second* viewport takes nothing away, so it normally does not ask.
-Chapter 7 has the details, including a known exception; changing to a smaller layout is covered
-in chapter 6.
+Chapter 7 has the details; changing to a smaller layout asks the same question
+(chapter 6).
 
 ## Favorites: pinned and recent
 
