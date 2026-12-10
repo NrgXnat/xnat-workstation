@@ -6,6 +6,7 @@ import ExtensionToolbarItems from '../extensions/ExtensionToolbarItems';
 import { useExtensionUiStore } from '../../lib/extensions/uiRegistry';
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { useViewerStore } from '../../stores/viewerStore';
+import { useUnifiedLayoutStore } from '../../stores/unifiedLayoutStore';
 import { useSegmentationStore } from '../../stores/segmentationStore';
 import { ToolName, presetsForModality } from '@shared/types/viewer';
 import type { LayoutType } from '@shared/types/viewer';
@@ -192,7 +193,13 @@ function LayoutDropdown({ disabled }: { disabled: boolean }) {
     setOpen(false);
   }, [customCols, customRows, setCustomLayout]);
 
-  const currentLabel = layout === 'custom' ? `Custom ${layoutConfig.rows} x ${layoutConfig.cols}` : layout;
+  // The layout on screen is the unified layout's: MPR and the 2D + 3D QC view are set
+  // there only, while viewerStore.layout keeps the last grid (it read "1x1" in MPR).
+  const unifiedKind = useUnifiedLayoutStore((s) => s.layout.kind);
+  const onGrid = unifiedKind === 'grid' || unifiedKind === 'single';
+  const currentLabel = unifiedKind === 'mpr-2x2' ? 'MPR'
+    : unifiedKind === 'qc-3d' ? '2D + 3D'
+      : layout === 'custom' ? `Custom ${layoutConfig.rows} x ${layoutConfig.cols}` : layout;
 
   return (
     <div className="relative">
@@ -230,8 +237,9 @@ function LayoutDropdown({ disabled }: { disabled: boolean }) {
                   setLayout(preset.id);
                   setOpen(false);
                 }}
+                aria-pressed={onGrid && layout === preset.id}
                 className={`w-full flex items-center justify-between px-2 py-1.5 rounded text-xs transition-colors ${
-                  layout === preset.id
+                  onGrid && layout === preset.id
                     ? 'bg-blue-600/20 text-blue-300'
                     : 'text-zinc-300 hover:bg-zinc-800 hover:text-white'
                 }`}

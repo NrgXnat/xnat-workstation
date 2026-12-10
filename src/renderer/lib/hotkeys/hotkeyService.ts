@@ -12,7 +12,7 @@
  */
 import type { HotkeyAction, HotkeyBinding, HotkeyMap } from '@shared/types/hotkeys';
 import { useFinderStore } from '../../stores/finderStore';
-import { CONTOUR_FILL_MODE_LABEL, CONTOUR_FILL_MODES, CONTOUR_FILL_TOOLNAME, contourFillModeOf, ToolName, WL_PRESETS, panelId as makePanelId } from '@shared/types/viewer';
+import { CONTOUR_FILL_MODE_LABEL, CONTOUR_FILL_MODES, CONTOUR_FILL_TOOLNAME, contourFillModeOf, ToolName, presetsForModality, panelId as makePanelId } from '@shared/types/viewer';
 import { getContourToolSettings, setContourFillMode } from '../cornerstone/tools/contourToolSettings';
 import type { LayoutType } from '@shared/types/viewer';
 import { DEFAULT_HOTKEY_MAP } from './defaultHotkeyMap';
@@ -30,6 +30,9 @@ import { viewportService } from '../cornerstone/viewportService';
 import { segmentationService } from '../cornerstone/segmentationService';
 import { unifiedSegService } from '../cornerstone/unifiedSegService';
 import { unifiedToolService } from '../cornerstone/unifiedToolService';
+import { modalityOfPanel } from '../cornerstone/activeModality';
+import { viewportLayoutService } from '../cornerstone/viewportLayoutService';
+import { useUnifiedLayoutStore } from '../../stores/unifiedLayoutStore';
 
 // ─── Reverse Lookup Table ─────────────────────────────────────────
 
@@ -300,17 +303,10 @@ function dispatchActionInner(action: HotkeyAction): boolean {
       if (!document.querySelector('[data-testid="annotations-panel-root"]')) return false;
       useFinderStore.getState().setOpen(true);
       return true;
-    case 'panel.nextViewport': {
-      // Cycle active viewport clockwise through visible panels
-      const panelCount = viewerState.layoutConfig.panelCount;
-      if (panelCount <= 1) return true;
-      const order = buildClockwisePanelOrder(viewerState.layoutConfig.rows, viewerState.layoutConfig.cols);
-      const currentIdx = order.indexOf(viewerState.activeViewportId);
-      const nextIdx = (currentIdx + 1) % order.length;
-      viewerState.setActiveViewport(order[nextIdx]);
-      focusViewportElement(order[nextIdx]);
-      return true;
-    }
+    case 'panel.nextViewport':
+      return cycleViewport(viewerState, 1);
+    case 'panel.prevViewport':
+      return cycleViewport(viewerState, -1);
 
     // Brush size
     case 'brush.decrease':
@@ -367,18 +363,57 @@ function dispatchActionInner(action: HotkeyAction): boolean {
     case 'preset.wl.2':
     case 'preset.wl.3':
     case 'preset.wl.4': {
+      // The N-th preset of the active scan's modality — the same list the toolbar's W/L
+      // menu shows (CT when the modality is unknown). A modality with fewer presets has
+      // none at this index: do nothing, never a CT preset in its place.
       const index = parseInt(action.split('.')[2], 10);
-      const preset = WL_PRESETS[index];
-      if (preset) {
-        viewerState.applyWLPreset(preset);
-        viewerState.setActiveTool(ToolName.WindowLevel);
-      }
+      const modality = modalityOfPanel(viewerState.panelImageIdsMap, viewerState.activeViewportId);
+      const preset = presetsForModality(modality)[index];
+      if (!preset) return false;
+      viewerState.applyWLPreset(preset);
+      viewerState.setActiveTool(ToolName.WindowLevel);
       return true;
     }
 
     default:
       return false;
   }
+}
+
+/**
+ * The grid of viewports on screen — the UNIFIED layout's, which is what the viewport
+ * area renders. viewerStore's layoutConfig follows only the grid presets, so in MPR it
+ * still said 1×1 and Tab did nothing.
+ */
+function visibleGrid(): { rows: number; cols: number } {
+  const layout = useUnifiedLayoutStore.getState().layout;
+  switch (layout.kind) {
+    case 'grid': return { rows: layout.rows, cols: layout.cols };
+    case 'single':
+    case 'mpr-2x2': return viewportLayoutService.presetGrid(layout.kind);
+    // “2D + 3D QC”: one 2D viewport beside its own 3D render — nothing to cycle between.
+    case 'qc-3d': return { rows: 1, cols: 1 };
+  }
+}
+
+/**
+ * Make the next (step 1) or previous (step -1) viewport, clockwise, the active one.
+ */
+function cycleViewport(
+  viewerState: ReturnType<typeof useViewerStore.getState>,
+  step: 1 | -1,
+): boolean {
+  const { rows, cols } = visibleGrid();
+  if (rows * cols <= 1) return true;
+  const order = buildClockwisePanelOrder(rows, cols);
+  const currentIdx = order.indexOf(viewerState.activeViewportId);
+  // Not in the order (none active): Tab starts at the first viewport, Shift+Tab the last.
+  const nextIdx = currentIdx < 0
+    ? (step > 0 ? 0 : order.length - 1)
+    : (currentIdx + step + order.length) % order.length;
+  viewerState.setActiveViewport(order[nextIdx]);
+  focusViewportElement(order[nextIdx]);
+  return true;
 }
 
 /**
@@ -525,7 +560,7 @@ function onWindowBlur(): void {
 
 function handleKeyUp(e: KeyboardEvent): void {
   if (releaseHeld(e.key.toLowerCase())) return;
-  if (inFormField(e)) return;
+  if (inFormField(e) || modalOpen()) return;
   for (let i = keyLayers.length - 1; i >= 0; i--) {
     if (keyLayers[i].onKeyUp?.(e)) {
       e.preventDefault();
@@ -535,7 +570,23 @@ function handleKeyUp(e: KeyboardEvent): void {
   }
 }
 
+/** An open modal dialog (CLAUDE.md "Viewport outlines": a new modal must carry these). */
+const OPEN_MODAL = '[role="dialog"][aria-modal="true"]';
+
+/**
+ * While a modal dialog is open it owns the keyboard: every key reaches it and none acts
+ * on the image behind it. Without this the capture-phase listener took Escape (bound to
+ * W/L) and stopped it before the dialog's own listener, so Esc could not close Settings,
+ * and single-letter shortcuts acted on the hidden viewport.
+ */
+function modalOpen(): boolean {
+  return typeof document !== 'undefined' && document.querySelector(OPEN_MODAL) !== null;
+}
+
 function handleKeyDown(e: KeyboardEvent): void {
+  // A modal dialog owns every key while it is open — ahead of name capture and the map,
+  // and without preventDefault, so the dialog (and its fields) see the key untouched.
+  if (modalOpen()) return;
   // Naming capture runs BEFORE the form-control guard and before any shortcut: it is
   // active precisely when focus is NOT in a field, which is the whole point.
   if (nameCaptureHandler && nameCaptureHandler(e)) {
