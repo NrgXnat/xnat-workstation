@@ -625,6 +625,14 @@ export const viewportService = {
    * bug (reformatted index over native count). So: STACK → stack API; everything
    * else → volume API, with the current imageId taken from the volume's source
    * list (series-level metadata is constant across the reformat).
+   *
+   * Per-slice position is reported separately, since a volume's `currentImageId`
+   * is series-level: `sliceImageId` is the source image on screen (a stack's
+   * current image; a volume's closest source image, only when the view is in the
+   * acquisition plane), and `slicePositionMm` is a reformatted plane's position
+   * in patient space (the focal point along the view-plane normal, signed by the
+   * normal's dominant patient axis, so a sagittal plane reads its x, a coronal its
+   * y). Exactly one of the two is set when the view has a position at all.
    * Returns plain data (no Cornerstone objects); all reads are soft.
    */
   readViewportState(viewportId: string): {
@@ -636,6 +644,8 @@ export const viewportService = {
     width: number | null;
     height: number | null;
     currentImageId: string | null;
+    sliceImageId: string | null;
+    slicePositionMm: number | null;
   } | null {
     const engine = getEngine();
     if (!engine) return null;
@@ -651,11 +661,14 @@ export const viewportService = {
     let imageIndex = 0;
     let total = 0;
     let currentImageId: string | null = null;
+    let sliceImageId: string | null = null;
+    let slicePositionMm: number | null = null;
     try {
       if (isStack) {
         imageIndex = vp.getCurrentImageIdIndex?.() ?? 0;
         total = vp.getImageIds?.().length ?? 0;
         currentImageId = vp.getCurrentImageId?.() ?? null;
+        sliceImageId = currentImageId;
       } else {
         // Volume / ORTHOGRAPHIC: slice index + count come from the REFORMATTED
         // axis, never from getImageIds().length (the native source count).
@@ -667,6 +680,27 @@ export const viewportService = {
       }
     } catch {
       /* soft */
+    }
+    if (!isStack) {
+      try {
+        if (vp.isInAcquisitionPlane?.()) {
+          // The source image nearest the focal point (undefined between slices).
+          sliceImageId = vp.getCurrentImageId?.() ?? null;
+        } else {
+          const cam = vp.getCamera?.();
+          const n: number[] | undefined = cam?.viewPlaneNormal;
+          const f: number[] | undefined = cam?.focalPoint;
+          if (n?.length === 3 && f?.length === 3) {
+            const dominant = [0, 1, 2].reduce((a, b) => (Math.abs(n[b]) > Math.abs(n[a]) ? b : a), 0);
+            const len = Math.hypot(n[0], n[1], n[2]) || 1;
+            const sign = n[dominant] < 0 ? -1 : 1;
+            const pos = (sign * (f[0] * n[0] + f[1] * n[1] + f[2] * n[2])) / len;
+            if (Number.isFinite(pos)) slicePositionMm = pos;
+          }
+        }
+      } catch {
+        /* soft */
+      }
     }
 
     let ww: number | null = null;
@@ -700,7 +734,7 @@ export const viewportService = {
       /* soft */
     }
 
-    return { imageIndex, total, zoom, ww, wc, width, height, currentImageId };
+    return { imageIndex, total, zoom, ww, wc, width, height, currentImageId, sliceImageId, slicePositionMm };
   },
 
   /**

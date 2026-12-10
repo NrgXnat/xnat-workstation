@@ -9,7 +9,7 @@
  */
 import { test, expect } from '../../fixtures/electron-app';
 import type { Page } from '@playwright/test';
-import { ensureFixture, enterLocalViewer } from '../../helpers/local-fixture';
+import { ensureFixture, enterLocalViewer, loadFixture } from '../../helpers/local-fixture';
 
 test('viewport overlay shows live slice counter + W/L + zoom on load (flag on)', async ({ page }: { page: Page }) => {
   await enterLocalViewer(page);
@@ -62,4 +62,54 @@ test('viewport overlay shows live slice counter + W/L + zoom on load (flag on)',
       { timeout: 20_000 },
     )
     .toMatch(/^\d+(\.\d+)?\s*(mm|cm)$/);
+});
+
+/** The overlay's "Loc: N mm" readout as a number (NaN when absent). */
+async function overlayLoc(page: Page): Promise<number> {
+  const field = page.locator('[data-testid="overlay-field-sliceLocation:panel_0"]');
+  if ((await field.count()) === 0) return NaN;
+  const m = /^Loc:\s*(-?\d+(?:\.\d+)?)\s*mm$/.exec(((await field.textContent()) ?? '').trim());
+  return m ? Number(m[1]) : NaN;
+}
+
+/** The DICOM Tags panel's Slice Location (0020,1041) for the image on screen. */
+async function tagsSliceLocation(page: Page): Promise<number> {
+  const row = page.getByRole('complementary', { name: 'DICOM tags' }).locator('[data-tag="(0020,1041)"]');
+  if ((await row.count()) === 0) return NaN;
+  const m = /(-?\d+(?:\.\d+)?)\s*$/.exec(((await row.textContent()) ?? '').trim());
+  return m ? Number(m[1]) : NaN;
+}
+
+test('Loc follows the slice on screen and matches the Tags panel; a reformatted plane shows its own position', async ({ page }: { page: Page }) => {
+  // The overlay read Slice Location from source image 0 on every slice of a volume
+  // viewport (readViewportState returned imageIds[0]), so "Loc:" never changed while
+  // the DICOM Tags panel showed the real per-slice value. Drives the real affordances:
+  // keyboard slice stepping, the toolbar Tags button + its search field, the
+  // orientation dropdown.
+  await loadFixture(page, 'ct-axial-300');
+  await page.getByRole('button', { name: 'Tags' }).click();
+  await page.getByPlaceholder('Search tags...').fill('Slice Location');
+  // Typing in the search field holds the keyboard; hand it back to the viewport.
+  const viewport = page.locator('[data-testid="unified-viewport-element:panel_0"]');
+  await viewport.click({ position: { x: 5, y: 5 } });
+
+  await expect.poll(() => tagsSliceLocation(page), { timeout: 20_000 }).not.toBeNaN();
+  const first = await tagsSliceLocation(page);
+  await expect.poll(() => overlayLoc(page), { timeout: 10_000 }).toBeCloseTo(first, 1);
+
+  for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowDown');
+  await expect.poll(() => tagsSliceLocation(page), { timeout: 10_000 }).not.toBeCloseTo(first, 1);
+  const second = await tagsSliceLocation(page);
+  await expect.poll(() => overlayLoc(page), { timeout: 10_000 }).toBeCloseTo(second, 1);
+
+  // Sagittal reformat of the axial acquisition: Loc is the plane's own position
+  // (never the source image's tag), and it moves when the plane does.
+  const select = page.locator('[data-testid="orientation-select:panel_0"]');
+  await select.selectOption('SAGITTAL');
+  await expect(select).toHaveValue('SAGITTAL');
+  await viewport.click({ position: { x: 5, y: 5 } });
+  await expect.poll(() => overlayLoc(page), { timeout: 10_000 }).not.toBeNaN();
+  const sagA = await overlayLoc(page);
+  for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowDown');
+  await expect.poll(() => overlayLoc(page), { timeout: 10_000 }).not.toBeCloseTo(sagA, 1);
 });
