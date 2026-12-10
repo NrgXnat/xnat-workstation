@@ -216,6 +216,16 @@ The same teardown runs whether expiry is detected by the keepalive timer or by a
 2. Clears the webRequest interceptor.
 3. `XnatClient.disconnect()` invalidates the JSESSION on the server (`DELETE /data/JSESSION`) and clears all cookies from the default session's cookie jar. In bearer mode there is no JSESSION; the refresh token is revoked instead.
 
+## Certificates
+
+The app trusts the certificates the operating system trusts, and nothing else: there is no way
+to accept an untrusted certificate. When XNAT's login page is refused for its certificate, the
+login form says so in words (who issued it, its dates, or the address it was issued for), and
+ends with Chromium's error name for whoever has to fix the server, for example
+`(ERR_CERT_AUTHORITY_INVALID)` (`describeLoadFailure()` in `browserLogin.ts`). Discovery
+(`oidcDiscovery.ts`) on such a server fails like any other network error, so the login window is
+tried, and refused, next.
+
 ## Known limitations
 
 ### Google OIDC

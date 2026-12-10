@@ -6,6 +6,7 @@ import {
   loadPinnedItems,
   loadRecentSessions,
   removePinnedItem,
+  type BookmarkScope,
   type NavigateToTarget,
   type PinnedItem,
   type RecentSession,
@@ -13,6 +14,7 @@ import {
 
 export function useBookmarks(
   serverUrl: string | undefined,
+  username: string | undefined,
   showBrowser: boolean,
   setShowBrowser: (show: boolean) => void,
 ) {
@@ -21,15 +23,21 @@ export function useBookmarks(
   const [navigateTo, setNavigateTo] = useState<NavigateToTarget | null>(null);
   const [showBookmarks, setShowBookmarks] = useState(false);
 
+  // Bookmarks belong to the user signed in, on that server (pinnedItems.ts).
+  const scope: BookmarkScope | null = serverUrl && username ? { serverUrl, username } : null;
+  const scopeServer = scope?.serverUrl;
+  const scopeUser = scope?.username;
+
   const refreshBookmarks = useCallback(() => {
-    if (serverUrl) {
-      setPinnedItems(loadPinnedItems(serverUrl));
-      setRecentSessions(loadRecentSessions(serverUrl));
+    if (scopeServer && scopeUser) {
+      const current = { serverUrl: scopeServer, username: scopeUser };
+      setPinnedItems(loadPinnedItems(current));
+      setRecentSessions(loadRecentSessions(current));
       return;
     }
     setPinnedItems([]);
     setRecentSessions([]);
-  }, [serverUrl]);
+  }, [scopeServer, scopeUser]);
 
   useEffect(() => {
     refreshBookmarks();
@@ -37,19 +45,20 @@ export function useBookmarks(
 
   const handleTogglePin = useCallback(
     (item: PinnedItem) => {
-      if (!serverUrl) return;
+      if (!scopeServer || !scopeUser) return;
+      const current = { serverUrl: scopeServer, username: scopeUser };
       const id =
         item.type === 'project' ? item.projectId :
         item.type === 'subject' ? item.subjectId :
         item.sessionId;
       if (isPinnedCheck(pinnedItems, item.type, id)) {
-        removePinnedItem(item.type, id, serverUrl);
+        removePinnedItem(item.type, id, current);
       } else {
-        addPinnedItem(item);
+        addPinnedItem(item, current);
       }
       refreshBookmarks();
     },
-    [pinnedItems, refreshBookmarks, serverUrl],
+    [pinnedItems, refreshBookmarks, scopeServer, scopeUser],
   );
 
   const handleBookmarkNavigate = useCallback(
@@ -62,6 +71,7 @@ export function useBookmarks(
   );
 
   const handlePromoteRecent = useCallback((recent: RecentSession) => {
+    if (!scopeServer || !scopeUser) return;
     addPinnedItem({
       type: 'session',
       serverUrl: recent.serverUrl,
@@ -72,9 +82,9 @@ export function useBookmarks(
       sessionId: recent.sessionId,
       sessionLabel: recent.sessionLabel,
       timestamp: Date.now(),
-    });
+    }, { serverUrl: scopeServer, username: scopeUser });
     refreshBookmarks();
-  }, [refreshBookmarks]);
+  }, [refreshBookmarks, scopeServer, scopeUser]);
 
   return {
     pinnedItems,

@@ -2,14 +2,24 @@
  * Pinned Items & Recent Sessions — localStorage persistence.
  *
  * Centralizes all bookmark/recent-session storage logic.
- * Items are scoped per XNAT server URL.
+ * Items are scoped per XNAT server URL **and user**: two people signing in to the same server
+ * on one computer each see only their own. Items saved before the username was recorded
+ * belong to whoever next signs in to their server (adoptUnowned).
  */
 
 // ─── Types ────────────────────────────────────────────────────────
 
+/** Whose bookmarks: the server signed in to, and the user signed in as. */
+export interface BookmarkScope {
+  serverUrl: string;
+  username: string;
+}
+
 export interface PinnedProject {
   type: 'project';
   serverUrl: string;
+  /** The user who made it; absent on items saved before it was recorded. */
+  username?: string;
   projectId: string;
   projectName: string;
   timestamp: number;
@@ -18,6 +28,7 @@ export interface PinnedProject {
 export interface PinnedSubject {
   type: 'subject';
   serverUrl: string;
+  username?: string;
   projectId: string;
   projectName: string;
   subjectId: string;
@@ -28,6 +39,7 @@ export interface PinnedSubject {
 export interface PinnedSession {
   type: 'session';
   serverUrl: string;
+  username?: string;
   projectId: string;
   projectName: string;
   subjectId: string;
@@ -41,6 +53,7 @@ export type PinnedItem = PinnedProject | PinnedSubject | PinnedSession;
 
 export interface RecentSession {
   serverUrl: string;
+  username?: string;
   projectId: string;
   projectName: string;
   subjectId: string;
@@ -79,6 +92,25 @@ function normalize(url: string): string {
   return url.replace(/\/+$/, '');
 }
 
+/** Whether a stored item belongs to this server and user. */
+function belongs(item: { serverUrl: string; username?: string }, scope: BookmarkScope): boolean {
+  return normalize(item.serverUrl) === normalize(scope.serverUrl) && item.username === scope.username;
+}
+
+/**
+ * Give this user the server's items that have no owner — those saved before bookmarks were
+ * per user. Until now one person's bookmarks were everyone's on that server; the first to sign
+ * in keeps them, and nobody else sees them.
+ */
+function adoptUnowned(scope: BookmarkScope): void {
+  const norm = normalize(scope.serverUrl);
+  const unowned = (i: { serverUrl: string; username?: string }) => !i.username && normalize(i.serverUrl) === norm;
+  const pinned = readPinned();
+  if (pinned.some(unowned)) writePinned(pinned.map((i) => (unowned(i) ? { ...i, username: scope.username } : i)));
+  const recent = readRecent();
+  if (recent.some(unowned)) writeRecent(recent.map((i) => (unowned(i) ? { ...i, username: scope.username } : i)));
+}
+
 // ─── Pinned Items ─────────────────────────────────────────────────
 
 function readPinned(): PinnedItem[] {
@@ -98,31 +130,36 @@ function writePinned(items: PinnedItem[]): void {
   } catch { /* ignore */ }
 }
 
-export function loadPinnedItems(serverUrl: string): PinnedItem[] {
-  const norm = normalize(serverUrl);
+export function loadPinnedItems(scope: BookmarkScope): PinnedItem[] {
+  adoptUnowned(scope);
   return readPinned()
-    .filter((i) => normalize(i.serverUrl) === norm)
+    .filter((i) => belongs(i, scope))
     .sort((a, b) => b.timestamp - a.timestamp);
 }
 
-export function addPinnedItem(item: PinnedItem): void {
+export function addPinnedItem(item: PinnedItem, scope: BookmarkScope): void {
+  addPinnedItemFor(item, scope.username);
+}
+
+/** `username` undefined: an item with no owner yet (migrateOldStorage). */
+function addPinnedItemFor(item: PinnedItem, username: string | undefined): void {
+  const owned: PinnedItem = { ...item, username, timestamp: Date.now() };
   const all = readPinned();
   // Remove existing duplicate
-  const filtered = all.filter((i) => !isSameItem(i, item));
-  filtered.unshift({ ...item, timestamp: Date.now() });
+  const filtered = all.filter((i) => !isSameItem(i, owned));
+  filtered.unshift(owned);
   writePinned(filtered);
 }
 
 export function removePinnedItem(
   type: PinnedItem['type'],
   id: string,
-  serverUrl: string,
+  scope: BookmarkScope,
 ): void {
-  const norm = normalize(serverUrl);
   const all = readPinned();
   writePinned(
     all.filter((i) => {
-      if (normalize(i.serverUrl) !== norm || i.type !== type) return true;
+      if (!belongs(i, scope) || i.type !== type) return true;
       return getItemId(i) !== id;
     }),
   );
@@ -151,6 +188,7 @@ function getItemId(item: PinnedItem): string {
 function isSameItem(a: PinnedItem, b: PinnedItem): boolean {
   if (a.type !== b.type) return false;
   if (normalize(a.serverUrl) !== normalize(b.serverUrl)) return false;
+  if (a.username !== b.username) return false;
   return getItemId(a) === getItemId(b);
 }
 
@@ -173,35 +211,47 @@ function writeRecent(sessions: RecentSession[]): void {
   } catch { /* ignore */ }
 }
 
-export function loadRecentSessions(serverUrl: string): RecentSession[] {
-  const norm = normalize(serverUrl);
+export function loadRecentSessions(scope: BookmarkScope): RecentSession[] {
+  adoptUnowned(scope);
   return readRecent()
-    .filter((s) => normalize(s.serverUrl) === norm)
+    .filter((s) => belongs(s, scope))
     .sort((a, b) => b.timestamp - a.timestamp)
     .slice(0, MAX_RECENT);
 }
 
 export function saveRecentSession(
+  scope: BookmarkScope,
+  context: RecentSessionContext,
+): void {
+  saveRecentSessionFor(scope.serverUrl, scope.username, context);
+}
+
+interface RecentSessionContext {
+  projectId: string;
+  projectName: string;
+  subjectId: string;
+  subjectLabel: string;
+  sessionId: string;
+  sessionLabel: string;
+}
+
+/** `username` undefined: a session with no owner yet (migrateOldStorage). */
+function saveRecentSessionFor(
   serverUrl: string,
-  context: {
-    projectId: string;
-    projectName: string;
-    subjectId: string;
-    subjectLabel: string;
-    sessionId: string;
-    sessionLabel: string;
-  },
+  username: string | undefined,
+  context: RecentSessionContext,
 ): void {
   const norm = normalize(serverUrl);
   const all = readRecent();
 
+  const mine = (s: RecentSession) => normalize(s.serverUrl) === norm && s.username === username;
+
   // Remove duplicate
-  const filtered = all.filter(
-    (s) => !(s.sessionId === context.sessionId && normalize(s.serverUrl) === norm),
-  );
+  const filtered = all.filter((s) => !(s.sessionId === context.sessionId && mine(s)));
 
   filtered.unshift({
     serverUrl: norm,
+    username,
     projectId: context.projectId,
     projectName: context.projectName,
     subjectId: context.subjectId,
@@ -211,10 +261,10 @@ export function saveRecentSession(
     timestamp: Date.now(),
   });
 
-  // Trim per server: keep MAX_RECENT per serverUrl
+  // Trim per server and user: keep MAX_RECENT for each
   const byServer = new Map<string, RecentSession[]>();
   for (const s of filtered) {
-    const key = normalize(s.serverUrl);
+    const key = JSON.stringify([normalize(s.serverUrl), s.username ?? null]);
     if (!byServer.has(key)) byServer.set(key, []);
     byServer.get(key)!.push(s);
   }
@@ -226,14 +276,9 @@ export function saveRecentSession(
   writeRecent(trimmed);
 }
 
-export function removeRecentSession(sessionId: string, serverUrl: string): void {
-  const norm = normalize(serverUrl);
+export function removeRecentSession(sessionId: string, scope: BookmarkScope): void {
   const all = readRecent();
-  writeRecent(
-    all.filter(
-      (s) => !(s.sessionId === sessionId && normalize(s.serverUrl) === norm),
-    ),
-  );
+  writeRecent(all.filter((s) => !(s.sessionId === sessionId && belongs(s, scope))));
 }
 
 // ─── Migration from Old Format ────────────────────────────────────
@@ -255,7 +300,7 @@ export function migrateOldStorage(): void {
       if (!item.serverUrl || !item.sessionId) continue;
 
       if (item.pinned) {
-        addPinnedItem({
+        addPinnedItemFor({
           type: 'session',
           serverUrl: item.serverUrl,
           projectId: item.projectId ?? '',
@@ -265,9 +310,9 @@ export function migrateOldStorage(): void {
           sessionId: item.sessionId,
           sessionLabel: item.sessionLabel ?? '',
           timestamp: item.timestamp ?? Date.now(),
-        });
+        }, undefined);
       } else {
-        saveRecentSession(item.serverUrl, {
+        saveRecentSessionFor(item.serverUrl, undefined, {
           projectId: item.projectId ?? '',
           projectName: '', // not available in old format
           subjectId: item.subjectId ?? '',

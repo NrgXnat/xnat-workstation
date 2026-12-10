@@ -23,6 +23,7 @@ import { waitForIdle } from '../../helpers/idle';
 type Win = { __XNAT_E2E__: {
   clearAllContainers: () => void;
   installMockXnatTransport: (opts?: { autosave?: boolean }) => void;
+  setXnatAutosaveEnabled: (enabled: boolean) => void;
   getPaintedVoxelCount: () => number;
   getMeasurementCount: () => number;
 } };
@@ -69,7 +70,7 @@ const unsaved = async (panel: Locator, ids: Record<string, string>) => {
 
 async function buildAndSaveThree(page: Page, panel: Locator): Promise<Record<string, string>> {
   // Autosave stays off (the hook's default): on its own timer it would clear the very unsaved
-  // marks this spec checks. A software-rendered CI runner outran the 10 s timer in setup.
+  // marks this spec checks. On a slow CI runner the timer fired during setup.
   await page.evaluate(() => (window as unknown as Win).__XNAT_E2E__.installMockXnatTransport());
   const box = await canvasBox(page);
 
