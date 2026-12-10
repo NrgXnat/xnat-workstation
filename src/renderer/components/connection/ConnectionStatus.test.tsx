@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   flushAutoSaveNow: vi.fn(async () => true),
   clearServerScopedStorage: vi.fn(),
   showConfirmDialog: vi.fn(async () => true),
+  showChoiceDialog: vi.fn(async (): Promise<'primary' | 'secondary' | 'cancel'> => 'primary'),
 }));
 
 vi.mock('../../lib/segmentation/segmentationManagerSingleton', () => ({
@@ -30,6 +31,7 @@ vi.mock('../../lib/pinnedItems', () => ({
 
 vi.mock('../../stores/dialogStore', () => ({
   showConfirmDialog: mocks.showConfirmDialog,
+  showChoiceDialog: mocks.showChoiceDialog,
 }));
 
 function resetStores(): void {
@@ -76,6 +78,7 @@ describe('ConnectionStatus', () => {
     await user.click(screen.getByTitle('Disconnect from XNAT'));
 
     expect(mocks.showConfirmDialog).not.toHaveBeenCalled();
+    expect(mocks.showChoiceDialog).not.toHaveBeenCalled();
     expect(mocks.clearServerScopedStorage).not.toHaveBeenCalled();
     expect(logout).toHaveBeenCalledTimes(1);
   });
@@ -92,9 +95,8 @@ describe('ConnectionStatus', () => {
       hasUnsavedChanges: true,
     });
     mocks.hasDirtySegmentations.mockReturnValue(false);
-    mocks.showConfirmDialog
-      .mockResolvedValueOnce(true) // Save Draft
-      .mockResolvedValueOnce(false); // Stay Connected after save failure
+    mocks.showChoiceDialog.mockResolvedValueOnce('primary'); // Save Draft
+    mocks.showConfirmDialog.mockResolvedValueOnce(false); // Stay Connected after save failure
     mocks.flushAutoSaveNow.mockResolvedValueOnce(false);
 
     render(<ConnectionStatus />);
@@ -117,15 +119,29 @@ describe('ConnectionStatus', () => {
       hasUnsavedChanges: true,
     });
     mocks.hasDirtySegmentations.mockReturnValue(true);
-    mocks.showConfirmDialog
-      .mockResolvedValueOnce(false) // Discard branch
-      .mockResolvedValueOnce(true); // Confirm discard disconnect
+    mocks.showChoiceDialog.mockResolvedValueOnce('secondary'); // Discard branch
+    mocks.showConfirmDialog.mockResolvedValueOnce(true); // Confirm discard disconnect
 
     render(<ConnectionStatus />);
     await user.click(screen.getByTitle('Disconnect from XNAT'));
 
-    expect(mocks.showConfirmDialog).toHaveBeenCalledTimes(2);
+    expect(mocks.showConfirmDialog).toHaveBeenCalledTimes(1);
     expect(logout).toHaveBeenCalledTimes(1);
     expect(mocks.clearServerScopedStorage).not.toHaveBeenCalled();
+  });
+
+  it('Cancel on the unsaved-annotations question stays signed in without flushing', async () => {
+    const user = userEvent.setup();
+    const logout = vi.fn(async () => {});
+    useConnectionStore.setState({ ...useConnectionStore.getState(), logout });
+    useSegmentationStore.setState({ ...useSegmentationStore.getState(), hasUnsavedChanges: true });
+    mocks.showChoiceDialog.mockResolvedValueOnce('cancel');
+
+    render(<ConnectionStatus />);
+    await user.click(screen.getByTitle('Disconnect from XNAT'));
+
+    expect(mocks.flushAutoSaveNow).not.toHaveBeenCalled();
+    expect(mocks.showConfirmDialog).not.toHaveBeenCalled();
+    expect(logout).not.toHaveBeenCalled();
   });
 });
