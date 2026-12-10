@@ -148,6 +148,30 @@ describe('SettingsModal', () => {
     expect(onClose).toHaveBeenCalledTimes(2);
   });
 
+  it('closes via Escape with the global hotkey service installed (Esc is not taken as W/L)', async () => {
+    // The hotkey service listens on window in the CAPTURE phase and binds Escape to W/L;
+    // with it installed (as in the app) the modal must still receive Esc.
+    const { hotkeyService } = await import('../../lib/hotkeys/hotkeyService');
+    const { DEFAULT_HOTKEY_MAP } = await import('../../lib/hotkeys/defaultHotkeyMap');
+    const { useViewerStore } = await import('../../stores/viewerStore');
+    hotkeyService.setHotkeyMap({ ...DEFAULT_HOTKEY_MAP });
+    hotkeyService.install();
+    const toggleInvert = vi.spyOn(useViewerStore.getState(), 'toggleInvert');
+    try {
+      const onClose = vi.fn();
+      render(<SettingsModal open onClose={onClose} />);
+      const iKey = new KeyboardEvent('keydown', { key: 'i', bubbles: true, cancelable: true });
+      document.body.dispatchEvent(iKey);
+      expect(toggleInvert, 'a shortcut must not act on the image behind the modal').not.toHaveBeenCalled();
+      expect(iKey.defaultPrevented).toBe(false);
+      fireEvent.keyDown(document.body, { key: 'Escape' });
+      expect(onClose).toHaveBeenCalledTimes(1);
+    } finally {
+      hotkeyService.uninstall();
+      toggleInvert.mockRestore();
+    }
+  });
+
   it('edits hotkey overrides and supports clear/reset flows', async () => {
     const user = userEvent.setup();
     render(<SettingsModal open onClose={() => {}} />);

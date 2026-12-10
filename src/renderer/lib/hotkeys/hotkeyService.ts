@@ -525,7 +525,7 @@ function onWindowBlur(): void {
 
 function handleKeyUp(e: KeyboardEvent): void {
   if (releaseHeld(e.key.toLowerCase())) return;
-  if (inFormField(e)) return;
+  if (inFormField(e) || modalOpen()) return;
   for (let i = keyLayers.length - 1; i >= 0; i--) {
     if (keyLayers[i].onKeyUp?.(e)) {
       e.preventDefault();
@@ -535,7 +535,23 @@ function handleKeyUp(e: KeyboardEvent): void {
   }
 }
 
+/** An open modal dialog (CLAUDE.md "Viewport outlines": a new modal must carry these). */
+const OPEN_MODAL = '[role="dialog"][aria-modal="true"]';
+
+/**
+ * While a modal dialog is open it owns the keyboard: every key reaches it and none acts
+ * on the image behind it. Without this the capture-phase listener took Escape (bound to
+ * W/L) and stopped it before the dialog's own listener, so Esc could not close Settings,
+ * and single-letter shortcuts acted on the hidden viewport.
+ */
+function modalOpen(): boolean {
+  return typeof document !== 'undefined' && document.querySelector(OPEN_MODAL) !== null;
+}
+
 function handleKeyDown(e: KeyboardEvent): void {
+  // A modal dialog owns every key while it is open — ahead of name capture and the map,
+  // and without preventDefault, so the dialog (and its fields) see the key untouched.
+  if (modalOpen()) return;
   // Naming capture runs BEFORE the form-control guard and before any shortcut: it is
   // active precisely when focus is NOT in a field, which is the whole point.
   if (nameCaptureHandler && nameCaptureHandler(e)) {
