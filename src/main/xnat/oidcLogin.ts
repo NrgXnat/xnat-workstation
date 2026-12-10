@@ -29,8 +29,12 @@ export function createPkce(): { verifier: string; challenge: string } {
   return { verifier, challenge };
 }
 
+/**
+ * The authorization URL. Like the token requests, it carries `resource` (RFC 8707): the server URL
+ * the user opened, never a value from the discovery document.
+ */
 export function buildAuthorizationUrl(
-  config: Pick<SignInConfig, 'authorizationEndpoint' | 'clientId' | 'scope'>,
+  config: Pick<SignInConfig, 'authorizationEndpoint' | 'clientId' | 'scope' | 'resource'>,
   params: { redirectUri: string; state: string; challenge: string },
 ): string {
   const url = new URL(config.authorizationEndpoint);
@@ -41,6 +45,7 @@ export function buildAuthorizationUrl(
   url.searchParams.set('state', params.state);
   url.searchParams.set('code_challenge', params.challenge);
   url.searchParams.set('code_challenge_method', 'S256');
+  url.searchParams.set('resource', config.resource);
   return url.toString();
 }
 
@@ -215,6 +220,7 @@ export async function authorizeInBrowser(
     redirect_uri: listener.redirectUri,
     client_id: config.clientId,
     code_verifier: verifier,
+    resource: config.resource,
   });
   if (!response.ok) throw new OidcLoginError(`The identity provider refused the sign-in (${response.status}).`);
   return parseTokenResponse(await response.json().catch(() => null));

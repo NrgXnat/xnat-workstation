@@ -65,6 +65,7 @@ describe('buildAuthorizationUrl', () => {
       state: 'S',
       code_challenge: 'C',
       code_challenge_method: 'S256',
+      resource: 'https://xnat.example.org',
     });
   });
 });
@@ -197,6 +198,7 @@ describe('authorizeInBrowser', () => {
     expect(form.get('client_id')).toBe('xnat-workstation');
     expect(form.get('redirect_uri')).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/callback$/);
     expect(createHash('sha256').update(form.get('code_verifier')!).digest('base64url')).toBe(challenge);
+    expect(form.get('resource')).toBe('https://xnat.example.org');
   });
 
   it('does not follow a redirect from the token endpoint (it would resend the code and verifier)', async () => {

@@ -121,6 +121,18 @@ describe('OidcSession', () => {
     session.stopAutoRefresh();
   });
 
+  it('sends the server URL as resource on refresh, and not on revocation', async () => {
+    const fetch = vi.fn(async (url: string, _init?: RequestInit) => (url === config.tokenEndpoint ? tokenResponse(2) : new Response('', { status: 200 })));
+    const session = new OidcSession(config, { fetch, store: null }, { accessToken: 'AT1', refreshToken: 'RT1', expiresIn: 300 });
+
+    await session.refresh();
+    await session.revoke();
+
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([config.tokenEndpoint, config.revocationEndpoint]);
+    expect(form(fetch.mock.calls[0][1]).get('resource')).toBe('https://xnat.example.org/xnat');
+    expect(form(fetch.mock.calls[1][1]).has('resource')).toBe(false);
+  });
+
   it('revokes the refresh token on sign-out and forgets it', async () => {
     const store = memoryStore();
     const fetch = vi.fn(async () => new Response('', { status: 200 }));

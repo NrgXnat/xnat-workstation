@@ -82,7 +82,7 @@ export interface OidcSessionConfig {
   clientId: string;
   /** Identifies the stored refresh token: issuer, client and API URL. */
   storeKey: string;
-  /** The server URL the user opened (the RFC 9728 resource): see `audienceMismatch`. */
+  /** The server URL the user opened (the RFC 9728 resource): sent as `resource` on refresh, and see `audienceMismatch`. */
   resource: string;
 }
 
@@ -192,6 +192,7 @@ export class OidcSession {
       grant_type: 'refresh_token',
       refresh_token: this.refreshToken,
       client_id: this.config.clientId,
+      resource: this.config.resource,
     });
     // Signed out while the request was out: the tokens it returns must not be kept, or the
     // rotated refresh token would be saved again after revoke() removed it.

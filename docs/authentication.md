@@ -88,6 +88,8 @@ Pairings are kept in `sign-in-providers.json` under the app's user data folder (
 4. Checks the callback: `state` must match; `iss` ([RFC 9207](https://www.rfc-editor.org/rfc/rfc9207)) must be present and equal the issuer; an `error` fails the sign-in. Only a provider the edition lists in `issuersWithoutIss`, and whose configuration does not advertise `iss`, may leave it out; when it is present, it must still match.
 5. Exchanges the code at the token endpoint with the verifier. Requests to the token and revocation endpoints never follow a redirect (`redirect: 'error'`), which would resend the code and verifier, or the refresh token.
 
+The authorization request, the code exchange, and every refresh carry `resource` ([RFC 8707](https://www.rfc-editor.org/rfc/rfc8707)): the server URL the user typed, normalized as above, never a value from the discovery document. A provider that supports it can issue tokens whose `aud` is that server. A provider that ignores it is unaffected. Revocation requests do not carry it.
+
 If the flow fails (timeout, a refused or mismatched response), the login form shows the error and a **Use the XNAT login window instead** button. Cancel returns to the form with no error.
 
 ### First sign-in
