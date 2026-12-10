@@ -68,7 +68,7 @@ identifying fields are still hidden whenever **PHI** is on (chapter 5).
 
 | Setting | Does |
 |---|---|
-| **Default brush size** | The Brush size new sessions start with |
+| **Default brush size** | The Brush size new sessions start with, in millimetres (the brush's radius on the image, so it covers the same anatomy at any zoom) |
 | **Default contour thickness** | How thick contours are drawn |
 | **Default segment opacity** | How opaque segmentation masks are drawn (each Segmentation's ⋮ menu also has **Opacity**) |
 | **Default display mask outlines** | Draw an outline around painted masks |
