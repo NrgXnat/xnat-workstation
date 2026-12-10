@@ -201,7 +201,7 @@ function createWindow(): void {
 
   const appIcon = loadIcon('icon.png');
 
-  const isE2E = process.env.E2E_TESTING === '1';
+  const isE2E = testHarness();
 
   mainWindow = new BrowserWindow({
     width: 1600,
@@ -310,7 +310,7 @@ app.whenReady().then(() => {
   // the app bundle which gets full macOS styling automatically.
   // In E2E mode, hide the dock icon so the app doesn't appear in cmd-tab.
   if (process.platform === 'darwin' && app.dock) {
-    if (process.env.E2E_TESTING === '1') {
+    if (testHarness()) {
       app.dock.hide();
     } else {
       const dockIcon = loadIcon('icon.png');

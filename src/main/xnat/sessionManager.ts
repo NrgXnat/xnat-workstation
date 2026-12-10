@@ -18,6 +18,7 @@ import { discoverSignIn, type FetchLike, type SignInConfig } from './oidcDiscove
 import { authorizeInBrowser, OidcLoginError } from './oidcLogin';
 import { EncryptedRefreshTokenStore, OidcSession, OidcSessionEndedError, type OidcSessionDeps, type RefreshTokenStore } from './oidcSession';
 import { IPC } from '../../shared/ipcChannels';
+import { testHarness } from '../testHarness';
 import type {
   XnatLoginOptions,
   XnatLoginResult,
@@ -306,7 +307,7 @@ export function isConnected(): boolean {
 
 /**
  * Direct login for E2E testing — authenticates via XNAT REST API
- * without opening a browser popup. Gated behind E2E_TESTING=1.
+ * without opening a browser popup. Only under the test harness (testHarness.ts).
  *
  * Calls POST /data/JSESSION with Basic Auth, then fetches the username
  * and sets up the full connection state (XnatClient, keepalive, interceptor).
@@ -316,7 +317,7 @@ export async function directLogin(
   username: string,
   password: string,
 ): Promise<XnatLoginResult> {
-  if (process.env.E2E_TESTING !== '1') {
+  if (!testHarness()) {
     return { success: false, error: 'directLogin is only available in E2E testing mode' };
   }
 

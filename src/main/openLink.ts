@@ -6,6 +6,7 @@
 import { app, ipcMain, type BrowserWindow } from 'electron';
 import path from 'path';
 import { IPC } from '../shared/ipcChannels';
+import { testHarness } from './testHarness';
 import { OPEN_LINK_SCHEME, findOpenLinkArg, parseOpenLink, type OpenLinkRequest } from '../shared/openLink';
 
 export interface OpenLinkWindowHost {
@@ -25,7 +26,7 @@ export function initOpenLinks(windowHost: OpenLinkWindowHost): boolean {
   if (!app.requestSingleInstanceLock()) return false;
   host = windowHost;
 
-  if (process.env.E2E_TESTING !== '1') registerProtocolClient();
+  if (!testHarness()) registerProtocolClient();
 
   app.on('open-url', (event, url) => {
     event.preventDefault();
@@ -68,7 +69,7 @@ function focusWindow(): boolean {
     return false;
   }
   // Under E2E the window stays off-screen and never takes focus (index.ts).
-  if (process.env.E2E_TESTING !== '1') {
+  if (!testHarness()) {
     if (win.isMinimized()) win.restore();
     win.show();
     win.focus();
