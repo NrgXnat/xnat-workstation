@@ -20,7 +20,7 @@ test.use({ extensionsDir: edition });
 type Probe = { ext: any; events: string[] };
 type Hooks = {
   clearAllContainers: () => void;
-  installMockXnatTransport: () => void;
+  installMockXnatTransport: (opts?: { autosave?: boolean }) => void;
   injectTransportConflict: () => void;
   setUnifiedBrushSize: (n: number) => void;
   setActiveUnifiedTool: (t: string) => void;
@@ -80,7 +80,7 @@ async function paint(page: Page) {
 }
 
 test('save() is the panel\'s save: a version token on success, a conflict when the server changed', async ({ page }) => {
-  await page.evaluate(() => (window as unknown as Win).__XNAT_E2E__.installMockXnatTransport());
+  await page.evaluate(() => (window as unknown as Win).__XNAT_E2E__.installMockXnatTransport({ autosave: true }));
   const made = await probe(page, (p) => p.ext.annotations.create({ kind: 'SEG', label: 'Saved by extension' })) as { id: string };
   await paint(page);
   const saved = await probe(page, (p, id) => p.ext.annotations.save(id), made.id) as { outcome: string; versionToken?: string };
@@ -95,7 +95,7 @@ test('save() is the panel\'s save: a version token on success, a conflict when t
 });
 
 test('an approved container is refused, as the panel refuses it', async ({ page }) => {
-  await page.evaluate(() => (window as unknown as Win).__XNAT_E2E__.installMockXnatTransport());
+  await page.evaluate(() => (window as unknown as Win).__XNAT_E2E__.installMockXnatTransport({ autosave: true }));
   const made = await probe(page, (p) => p.ext.annotations.create({ kind: 'SEG', label: 'To approve' })) as { id: string };
   await panelOf(page).getByLabel('Approve').click();
   await page.getByRole('button', { name: 'Approve', exact: true }).last().click();

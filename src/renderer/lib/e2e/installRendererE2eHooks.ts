@@ -111,8 +111,9 @@ declare global {
       /** Viewport ids a segmentation is currently attached to (FoR-eligibility outcome). */
       getSegmentationViewportIds: (segmentationId: string) => string[];
       /** Transport (mocked-XNAT) harness: wire the saveQueue to an in-memory mock + enable autosave. */
-      /** Save through a mock XNAT. Autosave is on unless `autosave: false` — for a spec that
-       *  checks unsaved marks and must not race the save timer. */
+      /** Save through a mock XNAT. Autosave is OFF unless `autosave: true`: its 10 s timer saves
+       *  on its own schedule, and a spec racing it fails on a slow (software-rendered) runner.
+       *  Only specs that test autosave itself, or save through its queue, opt in. */
       installMockXnatTransport: (opts?: { autosave?: boolean }) => void;
       /** Read a container's transportStore entry (phase/errorKind/versionToken) or null. */
       getTransportEntry: (containerId: string) => { phase: string; errorKind?: string; versionToken?: string } | null;
@@ -749,7 +750,7 @@ export function installRendererE2eHooks(): void {
         kindOf: (id: string) => segmentationService.getPreferredDicomType(id),
       });
       segmentationService.setSaveTransport(_transportSvc.saveContainer);
-      segmentationService.setXnatAutosaveEnabled(opts?.autosave ?? true);
+      segmentationService.setXnatAutosaveEnabled(opts?.autosave ?? false);
       // H7 keep-local = re-base onto the server version then re-save (local wins);
       // discard-local = the production reload (download via the scan API seam).
       segmentationService.setConflictResolver(async (containerId: string, resolution) => {

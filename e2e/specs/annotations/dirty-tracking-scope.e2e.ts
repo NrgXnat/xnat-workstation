@@ -67,10 +67,9 @@ const unsaved = async (panel: Locator, ids: Record<string, string>) => {
 };
 
 async function buildAndSaveThree(page: Page, panel: Locator): Promise<Record<string, string>> {
-  // Autosave off: it would save the containers on its own timer (10 s) and clear the very
-  // unsaved marks this spec checks. Setup on a software-rendered CI runner takes longer than
-  // that, so with autosave on the Segmentation and Structure were saved before they were checked.
-  await page.evaluate(() => (window as unknown as Win).__XNAT_E2E__.installMockXnatTransport({ autosave: false }));
+  // Autosave stays off (the hook's default): on its own timer it would clear the very unsaved
+  // marks this spec checks. A software-rendered CI runner outran the 10 s timer in setup.
+  await page.evaluate(() => (window as unknown as Win).__XNAT_E2E__.installMockXnatTransport());
   const box = await canvasBox(page);
 
   // Segmentation, painted with a brush.

@@ -58,8 +58,11 @@ export default defineConfig({
   timeout: Number(process.env.E2E_TEST_TIMEOUT_MS) || 120_000,
   expect: { timeout: 30_000 },
 
-  /* No retries against a live server — flaky retries mask real issues */
-  retries: 0,
+  /* One retry on CI (e2e.yml: offline, software-rendered, timing-sensitive). A test that passes
+   * on its retry is reported as FLAKY, separately from a failure, so the signal stays visible
+   * without blocking a merge; a test that fails twice still fails. Locally, and against a live
+   * server, no retries: there a retry would only hide a real problem. */
+  retries: process.env.CI ? 1 : 0,
 
   /* Stop the entire suite on first failure */
   maxFailures: 1,

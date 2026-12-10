@@ -140,6 +140,16 @@ GPU: Xvfb is the display and SwiftShader gives WebGL2 and WebGPU. It is not a re
   runner against 11.8 on another). It no longer runs on every push to `main`: the pull request
   already ran what the change touches.
 
+On CI a failed test is retried once (`retries` in `playwright.config.ts`, when `CI` is set). One
+that passes on the retry is reported as **flaky**, apart from the failures, and does not fail the
+run; one that fails twice does. A flaky test is still a bug in the test — usually a guess at when
+the app has finished — and the nightly run's flaky list is the place to find them. Locally and
+against a live server there are no retries.
+
+The mock XNAT transport (`installMockXnatTransport`) has autosave **off** unless a spec asks for
+`{ autosave: true }`: its 10-second timer saves on its own schedule, and a spec that does not test
+autosave should not race it.
+
 Three things stay out of it:
 
 - **the sweep** (~30 min): `npm run test:e2e:sweep` when `test:changed` says so, and before a release;
