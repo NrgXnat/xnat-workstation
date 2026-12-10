@@ -35,10 +35,9 @@
 
 ## Installing
 
-Download the file for your platform from the **Assets** list of the
-[latest release](https://github.com/danielmarcus/xnat-workstation/releases/latest) on the
-project's Releases page on GitHub, or use the links below. File names carry the version number;
-the links are for version 0.7.0:
+Download the latest release by clicking the link for your platform in the table below. For
+older versions, check the [Releases page](https://github.com/danielmarcus/xnat-workstation/releases)
+on the project GitHub.
 
 | Platform | Download | Install |
 |---|---|---|
