@@ -26,31 +26,35 @@ account and moving it later means doing it twice and re-proving it.
 
 ---
 
-## Status at 2026-12-10
+## Status at 2026-12-10 (afternoon)
 
 | Item | State | Where |
 |---|---|---|
 | `main` PR-only (ruleset, required `Test and build` check, 0 approvals) | **Done** 2026-11-06 | CLAUDE.md (#109) |
 | Release gate: `npm run release:check` posts `release/e2e`, `release/live-e2e`, `release/edition` statuses; `release.yml` refuses a commit without them, then waits for sign-off on the `release` environment | **Done** (#110) and **used for 0.7.0**: statuses on `2d8fc61` and `3677bbd`, all green on darwin-arm64 | `scripts/release-check.mjs`, `release.yml` |
 | 0.7.0 released (all three platforms, signed) | **Done** 2026-11-25. The tag run's macOS job failed on `macos-26`; #120 pinned `macos-15` and a manual publish run from `3677bbd` filled in the release (app code identical to the tag; only `release.yml` differs) | GitHub release v0.7.0 |
-| Test-suite cleanup (another agent's plan: stable selectors, CI tiers, change classifier, signals suite) | Partly merged (#106–#108, #111). **#112 and #113 open since 2026-11-06, both behind `main`** — finish or close them before the move (D.1.5) | PRs #112, #113 |
-| Security review, first pass (main process, IPC, preload, module sandbox, extension host) | **Done** 2026-11-06. Findings are kept **private** (the repo is public). Fixes for the top five are on branch `claude/security-fixes`, **not merged — 0.7.0 shipped without them** | branch `claude/security-fixes`; ledger held privately |
-| Security review of 0.7.0's new surfaces (link opening, browser sign-in) | **In progress** 2026-12-10 | private |
+| Test-suite cleanup (another agent's plan: stable selectors, CI tiers, change classifier, signals suite) | #106–#108, #111 merged. #112 (shared change classifier) and #113 (signals suite removed) brought up to date with `main` 2026-12-10; **merging as their CI passes** | PRs #112, #113 |
+| Security review, first pass (main process, IPC, preload, module sandbox, extension host) | **Done** 2026-11-06; fixes for the top findings **merged 2026-12-10** (#121). Findings are kept **private** (the repo is public); the rest are lower severity and not scheduled | #121; ledger held privately |
+| Security review of 0.7.0's new surfaces (link opening, browser sign-in) | **Done** 2026-12-10. App-side fixes **merged** (#122: the app asks before signing in through a provider on another domain, and keeps the token on the XNAT API). One finding needs a server-side change and was reported **privately to the XNAT side** (assumed to be fixed in the plugin); the app's half (requesting a server-bound token) waits for that design | #122; private advisory |
+| Next release | **No 0.7.1 planned** (user, 2026-12-10). #121 and #122 reach users in the next release | — |
+| E2E without a GPU | **New 2026-12-10:** the WebGL specs run on a GPU-less Linux host with SwiftShader (`E2E_ELECTRON_ARGS="--use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader"` under `xvfb-run`): 17/18 transport specs passed (the 18th needs `dciodvfy`). A full offline run is measuring the rest — this makes G1 (E2E in CI on a hosted Linux runner) practical | §A.3 G1 |
 | User guide | Chapters 1–4 + glossary drafted, unverified in the app; README landing page and `docs/releasing.md` drafted. **Chapters 3–4 predate browser sign-in and links** and need both | branch `claude/user-guide-draft` (no PR) |
 | Manual test scripts, traceability matrix, G1–G13, code review partitions, `docs/` reorganisation, CHANGELOG/SECURITY/CONTRIBUTING/CODEOWNERS | Not started | — |
 | Move to NrgXnat (D) | Not started; waits for the test-suite work to settle (user, 2026-11-06). **Each release from the personal repo adds installs whose update feed must survive the move** (§D.5) | — |
 
 **Next, in order** (each independent of D, so none waits on the move):
 
-1. Merge the security fixes (rebased on 0.7.0) and ship them as **0.7.1** through the release
-   gate — 0.7.0 users have the issues the fixes close.
-2. Finish the security review of the 0.7.0 surfaces; fix what it confirms, in the same 0.7.1
-   if small.
-3. Land or close #112/#113, so the test suite is stable before G1 (E2E in CI) and the move.
-4. User guide: update chapters 3–4 for browser sign-in and links, verify chapters 1–4 in the
-   running app, then chapters 5–9 (§C.2) with the screenshot script (§C.4).
-5. MTS for C2 and C23 first (new in 0.7.0, least covered), then the rest (§A.2).
-6. Workstream D once 3 is done.
+1. ~~Security fixes~~ — merged (#121, #122); no 0.7.1.
+2. ~~Security review of the 0.7.0 surfaces~~ — done.
+3. Land #112/#113 — in progress.
+4. **G1: offline E2E in CI** on `ubuntu-latest` with Xvfb + SwiftShader, built on #112's
+   classifier: non-blocking at first to measure flakiness, then required. In progress: a full
+   offline run here sizes the job and lists what fails without a GPU.
+5. User guide: update chapters 3–4 for browser sign-in, links and the provider question, verify
+   chapters 1–4 in the running app (now possible here with SwiftShader), then chapters 5–9 (§C.2)
+   with the screenshot script (§C.4).
+6. MTS for C2 and C23 first (new in 0.7.0, least covered), then the rest (§A.2).
+7. Workstream D once 3 is done.
 
 ---
 
@@ -159,7 +163,7 @@ Each of these makes the release slower, riskier or harder to hand over if left a
 | Repo under a personal account | Transfer to NrgXnat (Workstream D) | Release artifacts, update feed and npm provenance all name the repo; changing them after users install 1.0 means a second migration for every install | Week 1, before any other CI or release change |
 | ~~Commits go straight to `main`~~ — **half done**: `main` is PR-only in the personal repo (#109); recreate the ruleset after the move | Protect `main` in the new org: PRs required, the CI job (and, once stable, E2E) required, linear history or merge commits per NRG convention, no force-push. Cut `release/1.0` at RC1; only fixes go there, each also merged to `main` | During a test cycle every push to `main` invalidates manual results already recorded; a release branch freezes what testers are testing | Rules on transfer day; branch at RC1 |
 | One author, no CODEOWNERS | Add `CODEOWNERS` naming at least two NRG maintainers; require one review | An org-owned public repo with a bus factor of one is a support risk the org inherits; review is also where §B findings get applied | Transfer day |
-| E2E not in CI | Offline E2E job on every PR (Linux, `xvfb`); nightly macOS + Windows. The live suite stays local (no credentials in CI) | Today an E2E-only regression can merge green; 163 specs only help if they run | Week 1 non-blocking, required by RC1 |
+| E2E not in CI | Offline E2E job on every PR (Linux, `xvfb` + SwiftShader — shown to work 2026-12-10); nightly macOS + Windows. The live suite stays local (no credentials in CI) | Today an E2E-only regression can merge green; 163 specs only help if they run | Week 1 non-blocking, required by RC1 |
 | ~~Live suite runs against production CNDA~~ — **done**: a test XNAT exists and the live suite runs locally only | Check the server against §A.1's data and account list; point `.env.e2e` at it, not CNDA; CNDA only for a read-only smoke by a person before release | Live tests that write (G2) cannot run on production; traces and screenshots from a CNDA run contain real PHI | Now |
 | Write path only mock-tested | Live write specs (G2) against the test XNAT | Save is the one action whose failure loses users' work | Week 2–3 |
 | README stale; user docs absent | Rewrite README as a short landing page that points to the user guide and developer docs | The README is the first thing NrgXnat visitors see | Week 3 |
@@ -299,6 +303,9 @@ The cases below are the minimum set; script authors expand steps into the format
   without a browser trip; revoke the token at the IdP → the user is asked to sign in again,
   open annotations kept.
 - C2-15 Token expiry mid-load and mid-save (C13): refreshed silently, nothing lost.
+- C2-16 A server whose sign-in provider is on another domain: the app asks first, naming both
+  hosts; Cancel signs in to nothing; once accepted it does not ask again; a known server that
+  changes provider asks again, naming the old one (#122).
 
 **C3 — XNAT browser**
 - C3-01 Projects → subjects → sessions → scans; counts and labels match the XNAT web UI.
