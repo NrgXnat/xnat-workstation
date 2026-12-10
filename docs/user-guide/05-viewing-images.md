@@ -9,7 +9,7 @@
 
 This chapter covers everything you do to *look at* a scan: moving through slices, window and
 level, zoom and pan, the overlays, and the DICOM header. Opening a scan is in
-[chapter 4](04-finding-and-opening-images.md); several viewports and MPR are in
+[chapter 4](04-finding-and-opening-images.md); several viewports and multi-planar views (MPR) are in
 [chapter 6](06-layouts-and-mpr.md).
 
 ![The XNAT Workstation window with a CT scan open: toolbar along the top, the XNAT browser on the left, one viewport in the middle with its corner overlays, and the Annotations side panel on the right.](images/ch5-viewer-overview.png)
@@ -85,6 +85,10 @@ them as a small menu.
 
 ## Window and level
 
+Window and level set how stored intensities map to shades of grey. The **window** is the width
+of the intensity range shown — narrow for high contrast, wide to see everything — and the
+**level** is its centre. Intensities below the range show black, above it white.
+
 - **Drag with the left button** while **Window/Level** is selected (it is, by default):
   left–right changes the window width, up–down the level. The current values are in the
   bottom-left corner (**W: 400 L: 40**).
@@ -140,20 +144,22 @@ overlay** (the corner text), **Show A/P and L/R indicators** (the orientation ma
 **Show horizontal ruler** / **Show vertical ruler** (the scale bars).
 
 When you click with the **Crosshairs** tool, the bottom-right corner also shows the point's
-coordinates and the intensity there (in HU for CT). To read the intensity under the cursor
+coordinates and the intensity there (in Hounsfield units, HU, for CT). To read the intensity under the cursor
 without changing tools, **hold Q**.
 
 ### Hiding identifying information
 
-Click **PHI** on the toolbar (or press **Shift+H**) before sharing your screen. The patient
-name, patient ID, study date and institution disappear from the overlays, and the button stays
-highlighted while they are hidden. Click it again to show them.
+Patient-identifying information (PHI) is shown in the overlays by default. Click **PHI** on
+the toolbar (or press **Shift+H**) before sharing your screen: the patient name, patient ID,
+study date and institution disappear from the overlays, and the button stays highlighted while
+they are hidden. Click it again to show them.
 
 ## The DICOM header
 
 Click **Tags** on the toolbar to open the **DICOM Tags** panel beside the viewports. It lists
 every tag of the image on screen in the active viewport, grouped (Patient, Study, Series,
-Acquisition, Image…), with its tag number, VR and value. Type in **Search tags...** to filter by
+Acquisition, Image…), with its tag number, its value representation (VR — the kind of value, such as
+a date, a number or text) and its value. Type in **Search tags...** to filter by
 name, number or value; tick **Show private tags** to include vendor-private tags. Close it with
 **Tags** again or the **×** in its header.
 

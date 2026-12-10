@@ -4,14 +4,14 @@
 > still to come. Every chapter opens with a *Draft status* note listing what has not yet been
 > checked against the running app. Do not publish until those lists are empty.
 
-This guide is for image reviewers and annotators — radiologists, technologists, research
-assistants, imaging scientists — who already know their way around medical images (window and
-level, planes, series, some DICOM) and have annotated in another tool, but who may be new to
-**XNAT** and are certainly new to **XNAT Workstation**.
+XNAT Workstation is a desktop application for viewing medical images stored in an **XNAT**
+repository and annotating them — segmentations, contours and measurements — then saving the
+annotations back to XNAT, next to the images they describe. This guide covers how to do all of
+that.
 
-It is task-first: each chapter starts from something you want to do. Terms the app uses in a
-particular way (*container*, *member*, *viewport*…) are in **bold** the first time and defined
-in the [Glossary](glossary.md).
+Each chapter starts from something you want to do. Terms the app uses in a particular way
+(*container*, *member*, *viewport*…) are in **bold** the first time and defined in the
+[Glossary](glossary.md).
 
 ## Contents
 

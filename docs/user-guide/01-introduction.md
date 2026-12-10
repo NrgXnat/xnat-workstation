@@ -14,14 +14,14 @@ measurements — then save what you made back to XNAT, next to the images it des
 It is built for the work of image review and annotation in research:
 
 - **Viewing**: stacks and multi-frame images, window/level presets, pan, zoom, rotate, flip,
-  cine, several viewports side by side, and multi-planar reconstruction (axial, sagittal and
+  cine (playing through the slices like a film), several viewports side by side, and multi-planar reconstruction (axial, sagittal and
   coronal views of the same volume) with linked crosshairs.
 - **Annotating**, with three kinds of annotation that the app treats as peers:
   - **Segmentation** — painted masks (labelmaps), saved as DICOM SEG;
   - **Structure** — contours drawn slice by slice, saved as DICOM RTSTRUCT;
-  - **Measurement** — lengths, angles, ROIs and similar, saved as DICOM SR.
+  - **Measurement** — lengths, angles, regions of interest and similar, saved as DICOM SR.
 - **Assisted segmentation**: intensity-limited brushes and shapes, region growing, level
-  tracing, random-walker seeding, interpolation between slices, propagation, cleanup — each
+  tracing, segmentation from seeds you paint, interpolation between slices, propagation, cleanup — each
   showing a preview you accept or discard.
 - **Saving to XNAT** with conflict detection, plus local autosave so a crash or a lost
   connection does not cost you your work.
@@ -40,12 +40,15 @@ It is also not a replacement for the XNAT web interface. Managing projects, user
 uploads of new imaging, pipelines and sharing all stay in XNAT's own web pages; the app links to
 them where it helps (chapter 4).
 
-## Who this guide is for
+## How this guide is organised
 
-You already know how to read images: window and level, planes and orientation, what a series
-is, roughly what DICOM is. You may never have used XNAT — [chapter 2](02-xnat-in-ten-minutes.md)
-covers what you need. You have probably annotated in another tool; chapters 7–9 explain where
-this app's model differs, and the [Glossary](glossary.md) defines its terms.
+- [Chapter 2](02-xnat-in-ten-minutes.md) explains how XNAT organises imaging data and where your
+  annotations end up.
+- Chapters 3 and 4 get the app installed, signed in and showing your images.
+- Chapters 5 and 6 cover viewing: navigation, window and level, layouts and multi-planar views.
+- Chapters 7 to 9 cover annotating: how annotations are organised, how to draw and edit them, and
+  how to save them to XNAT.
+- The [Glossary](glossary.md) defines the terms the app and XNAT use.
 
 ## The app at a glance
 

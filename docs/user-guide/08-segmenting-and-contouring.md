@@ -78,7 +78,7 @@ options strip; each family remembers the mode you last used.
 | **Fill** (**F**) | Flood-fills the enclosed region under the cursor | — |
 | **Shape** | Drag a shape; everything inside it is added (or erased) | **Shape**: **Circle** · **Rectangle** · **Sphere** (reaches neighbouring slices). **Limit**: **None** · **Window**. **Mode**: **Fill** · **Erase** |
 | **Contour** (**O**) | Draw a boundary; the area inside joins the segment | **Boundary**: **Freehand** · **Spline** · **Live wire** (snaps to edges). Pressing **O** again moves to the next boundary |
-| **Region** | Segments a structure in 3D by grow-cut | **Gesture**: **Drag** (a circle across the structure) · **Click** (one click). Needs WebGPU; where the computer lacks it the button is dashed, and its tooltip points you to the Seeded segmentation operation instead |
+| **Region** | Segments a whole structure in 3D from a quick mark on it, growing out to its edges | **Gesture**: **Drag** (a circle across the structure) · **Click** (one click). Needs WebGPU; where the computer lacks it the button is dashed, and its tooltip points you to the Seeded segmentation operation instead |
 | **Trace** | Click a structure: the connected region of similar intensity is previewed; **Enter** adds it | Band, tolerance, edge guard and more |
 
 Not every combination exists — 3D with **From click** or **Edges**, or a **Sphere** with a

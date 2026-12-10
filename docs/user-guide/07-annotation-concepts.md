@@ -6,15 +6,15 @@
 > against a live server: the scan IDs annotations are saved under (from the code — see chapter
 > 2), and the leave dialog's wording when it names an XNAT scan or session.
 
-If you have annotated in 3D Slicer, ITK-SNAP or OsiriX, most of this will be familiar. Two
-things are particular to this app: it treats segmentations, contours and measurements as three
-**peers** with the same controls, and an annotation **belongs to the scan it was drawn on**.
+Two ideas run through everything in this chapter: the app treats segmentations, contours and
+measurements as three **peers** with the same controls, and an annotation **belongs to the scan
+it was drawn on**.
 
 ## The three annotation types
 
 | Type | What it holds | Each item in it is a… | Saved as | XNAT scan ID (annotation of scan 4) |
 |---|---|---|---|---|
-| **Segmentation** | Painted masks (labelmaps), voxel by voxel | **segment** | DICOM SEG | `3004` |
+| **Segmentation** | Painted masks (labelmaps), voxel by voxel (a voxel is one 3D pixel) | **segment** | DICOM SEG | `3004` |
 | **Structure** | Contours, drawn slice by slice | **ROI** (region of interest) | DICOM RTSTRUCT | `4004` |
 | **Measurement** | Lengths, angles, regions with statistics, probes, arrows | **measurement** | DICOM SR | `5004` |
 
