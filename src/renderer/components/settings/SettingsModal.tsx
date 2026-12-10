@@ -806,7 +806,7 @@ export default function SettingsModal({ open, onClose, onRecover, initialTab }: 
                   <div>
                     <div className="flex items-center justify-between mb-1">
                       <label className="text-xs text-zinc-300">Default brush size</label>
-                      <span className="text-[11px] text-zinc-400 tabular-nums">{annotationPrefs.defaultBrushSize}px</span>
+                      <span className="text-[11px] text-zinc-400 tabular-nums">{annotationPrefs.defaultBrushSize}&nbsp;mm</span>
                     </div>
                     <input
                       type="range"

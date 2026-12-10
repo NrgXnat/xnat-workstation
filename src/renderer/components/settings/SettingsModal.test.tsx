@@ -209,6 +209,16 @@ describe('SettingsModal', () => {
     expect((screen.getByRole('combobox') as HTMLSelectElement).value).toBe('custom.missingBinding');
   });
 
+  it('labels the default brush size in millimetres, as the toolbox does (it is a world-space radius)', async () => {
+    const user = userEvent.setup();
+    render(<SettingsModal open onClose={() => {}} />);
+    await user.click(screen.getByRole('button', { name: 'Annotation' }));
+
+    const row = screen.getByText('Default brush size').parentElement!;
+    expect(row).toHaveTextContent(`${DEFAULT_PREFERENCES.annotation.defaultBrushSize} mm`);
+    expect(row).not.toHaveTextContent(/\d+\s*px/);
+  });
+
   it('updates overlay, annotation, interpolation preferences and reset-all', async () => {
     const user = userEvent.setup();
     render(<SettingsModal open onClose={() => {}} />);
