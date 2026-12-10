@@ -110,6 +110,7 @@ import { createVisibilityControls } from './segmentationService/visibility';
 import { createDicomSegExport } from './segmentationService/dicomSegExport';
 import { showAlertDialog } from '../../stores/dialogStore';
 import { contourPlaneMetadata } from './contourPlaneMetadata';
+import { noteContourGeometry, forgetContourGeometry, invalidateContourGeometryCache } from './contourGeometry';
 import { GENERATED_IMAGE_SCHEME } from './generatedImageLoader';
 import { labelmapStorage } from './labelmapLayers';
 import { registerHistoryGrouper } from './labelmapTransaction';
@@ -526,6 +527,7 @@ function cleanupDirtyStateAfterRemoval(segmentationId: string): void {
   try {
     const mgrStore = useSegmentationManagerStore.getState();
     mgrStore.clearDirty(segmentationId);
+    forgetContourGeometry(segmentationId);
 
     // A removed container's undo history no longer applies (A8).
     perContainerHistory.clear(segmentationId);
@@ -765,6 +767,8 @@ function onSegmentationEvent(): void {
 }
 
 function onAnnotationHistoryEvent(): void {
+  // Bound to completed / modified / removed: geometry may have moved (contourGeometry.ts).
+  invalidateContourGeometryCache();
   refreshUndoState();
 }
 
@@ -1213,11 +1217,16 @@ let backupInProgress = false;
 
 /** Called when segmentation pixel data changes — debounces auto-save and marks dirty. */
 function onSegmentationDataModified(evt?: Event): void {
+  const detail = (evt as CustomEvent | undefined)?.detail as
+    | { segmentationId?: string; segmentIndex?: number }
+    | undefined;
+  // A contour re-renders — and relays this event — whenever Cornerstone invalidates it,
+  // which a brush stroke anywhere on the scan does. Only a change in its geometry is an
+  // edit (contourGeometry.ts). Recorded even while suppressed, so a load sets the record.
+  const contourOnly = !!detail?.segmentationId && getSegmentationType(detail.segmentationId) === 'contour';
+  const contourChanged = contourOnly ? noteContourGeometry(detail!.segmentationId!) : true;
   // A spline in hand is a preview: rendering it is not an edit (#99).
-  if (!isDirtyTrackingSuppressed() && !isRenderingSplineInHand()) {
-    const detail = (evt as CustomEvent | undefined)?.detail as
-      | { segmentationId?: string; segmentIndex?: number }
-      | undefined;
+  if (contourChanged && !isDirtyTrackingSuppressed() && !isRenderingSplineInHand()) {
 
     // Resolve sub-seg ID to group ID for dirty tracking
     let resolvedSegId = detail?.segmentationId ?? null;
@@ -1253,19 +1262,29 @@ function onSegmentationDataModified(evt?: Event): void {
 /** Called when an annotation is completed/modified — triggers auto-save for contour segmentations. */
 function onAnnotationAutoSave(evt?: Event): void {
   // A spline in hand is a preview, not an edit: only its commit (a new annotation) counts (#99).
-  const uid = ((evt as CustomEvent | undefined)?.detail as { annotation?: { annotationUID?: string } } | undefined)?.annotation?.annotationUID;
+  const detail = (evt as CustomEvent | undefined)?.detail as
+    | { annotation?: { annotationUID?: string; data?: { segmentation?: { segmentationId?: string } } }; changeType?: string }
+    | undefined;
+  const uid = detail?.annotation?.annotationUID;
   if (isSplineInHand(uid)) return;
-  // Only schedule if there's an active segmentation that has contour data
-  const segStore = useSegmentationStore.getState();
-  const activeSegId = segStore.activeSegmentationId;
-  if (!activeSegId) return;
-  const segType = getSegmentationType(activeSegId);
-  if (segType === 'contour' || segType === 'both') {
-    if (!isDirtyTrackingSuppressed()) {
-      segStore._markDirty();
-      useSegmentationManagerStore.getState().markDirty(activeSegId);
-      scheduleAutoSave();
-    }
+  // The container an annotation belongs to is the one it edits — not whichever is active.
+  // A measurement belongs to no segmentation: its Measurement is annotationService's to mark.
+  const segId = detail?.annotation?.data?.segmentation?.segmentationId;
+  if (!segId) return;
+  const segType = getSegmentationType(segId);
+  if (segType !== 'contour' && segType !== 'both') return;
+  const changed = noteContourGeometry(segId, true);
+  // Statistics recomputed on a re-render are not an edit. Spline and live-wire report real
+  // edits with this change type too, but those move the geometry, so they still count.
+  if (!changed && detail?.changeType === 'StatsUpdated') return;
+  if (!isDirtyTrackingSuppressed()) {
+    useSegmentationStore.getState()._markDirty();
+    useSegmentationStore.getState()._bumpEditEpoch();
+    useSegmentationManagerStore.getState().markDirty(segId);
+    // The relay that follows this edit finds the geometry already recorded and stops, so
+    // the live transport hears of the edit here (onSegmentationDataModified did it before).
+    if (xnatAutosaveEnabled) saveQueue.notifyDirty(segId);
+    scheduleAutoSave();
   }
 }
 
