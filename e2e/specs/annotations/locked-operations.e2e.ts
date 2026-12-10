@@ -250,10 +250,12 @@ test('dragging a locked segment\'s island with Select does not move it, and warn
   const outline = page.locator(`${VIEWPORT} [data-testid="mask-selection-outline"] path`);
   await expect.poll(() => outline.count()).toBe(1);
   // Measure only a drawn outline: a box read while it is (re)drawn is null, and null read as 0
-  // made "moved" the outline's whole x (616 px under load), not the drag.
+  // made "moved" the outline's whole x (616 px under load), not the drag. Keep the box the poll
+  // read: reading it again can land on a redraw and come back null (seen on CI).
   const boxOf = async () => {
-    await expect.poll(async () => (await outline.first().boundingBox()) !== null).toBe(true);
-    return (await outline.first().boundingBox())!;
+    let box: { x: number; y: number; width: number; height: number } | null = null;
+    await expect.poll(async () => (box = await outline.first().boundingBox()) !== null).toBe(true);
+    return box!;
   };
   const before = await boxOf();
 
