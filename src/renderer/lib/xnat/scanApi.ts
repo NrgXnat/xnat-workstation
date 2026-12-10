@@ -88,6 +88,14 @@ export function forgetDerivedScanFiles(sessionId?: string): void {
 }
 
 /**
+ * Drop one derived scan's downloaded file, so the next download fetches what the server
+ * holds now (a reload after someone else saved that scan).
+ */
+export function forgetDerivedScanFile(sessionId: string, scanId: string): void {
+  derivedScanFiles.delete(derivedScanFileKey(sessionId, scanId));
+}
+
+/**
  * Drop every session's files but this one's, when its load starts. Its own stay: selecting
  * the session in the XNAT browser may already be downloading them for this load.
  */

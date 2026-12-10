@@ -4330,6 +4330,14 @@ export const segmentationService = {
     return saveQueue.flush(containerId);
   },
 
+  /**
+   * Stop autosaving a container that is about to be removed or replaced (H7 discard-local):
+   * cancels its pending debounce and drops its queued dirty state, so no save runs for it.
+   */
+  forgetContainerSave(containerId: string): void {
+    saveQueue.forget(containerId);
+  },
+
   /** Per-container dirty/in-flight inspection (D7 row state). */
   getContainerSaveState(containerId: string): { dirty: boolean; inFlight: boolean } {
     return saveQueue.state(containerId);

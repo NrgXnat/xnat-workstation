@@ -3,7 +3,7 @@
  * mockup §5). Presentational. ConfirmDialog covers delete / approve / revoke
  * (variant drives the accent + button color); NameEntryDialog is the create / new
  * member name+color entry (no type dropdown — removed per review); ConflictDialog
- * is the H7 version-conflict resolver (Keep local / Discard local / Inspect).
+ * is the H7 version-conflict resolver (Keep local / Discard local).
  * Behaviour injected via callbacks; the connected layer mounts whichever is open.
  */
 import { useEffect, useRef, useState } from 'react';
@@ -215,25 +215,45 @@ export function ConflictDialog(props: {
   containerLabel: string;
   onKeepLocal: () => void;
   onDiscardLocal: () => void;
-  onInspect: () => void;
   onCancel: () => void;
+  /** A resolution is in flight (Discard local reloads from the server): every action is disabled. */
+  busy?: boolean;
+  /** A failed resolution. The local version is kept; the dialog stays open to retry or choose again. */
+  error?: string;
 }) {
-  const { containerLabel, onKeepLocal, onDiscardLocal, onInspect } = props;
+  // "Inspect differences…" is not offered until a diff view exists (open spec question D3).
+  const { containerLabel, onKeepLocal, onDiscardLocal, onCancel, busy = false, error } = props;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !busy) { e.preventDefault(); onCancel(); }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [onCancel, busy]);
+  const choice = 'text-[11px] px-2.5 py-1.5 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-left disabled:opacity-50 disabled:cursor-not-allowed';
   return (
     <ModalShell width="w-80">
       <div className="text-xs text-zinc-200 font-medium mb-1 flex items-center gap-1.5">
         <span className="text-red-400" aria-hidden="true">⚠</span> Version conflict
       </div>
       <p className="text-[10px] text-zinc-500">“{containerLabel}” changed on the server while you have unsaved edits.</p>
+      {error && <p className="mt-1 text-[10px] text-red-400" role="alert">{error}</p>}
       <div className="mt-3 flex flex-col gap-1.5">
-        <button type="button" className="text-[11px] px-2.5 py-1.5 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-left" onClick={onKeepLocal}>
+        <button type="button" disabled={busy} className={choice} onClick={onKeepLocal}>
           Keep local <span className="text-zinc-500">— overwrite server</span>
         </button>
-        <button type="button" className="text-[11px] px-2.5 py-1.5 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-left" onClick={onDiscardLocal}>
-          Discard local <span className="text-zinc-500">— reload server version</span>
+        <button type="button" disabled={busy} className={choice} onClick={onDiscardLocal}>
+          {busy ? 'Reloading the server version…' : <>Discard local <span className="text-zinc-500">— reload server version</span></>}
         </button>
-        <button type="button" className="text-[11px] px-2.5 py-1.5 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-400 text-left" onClick={onInspect}>
-          Inspect differences…
+      </div>
+      <div className="mt-2 flex justify-end">
+        <button
+          type="button"
+          disabled={busy}
+          className="text-[11px] px-2.5 py-1 rounded text-zinc-400 hover:text-zinc-200 disabled:opacity-50 disabled:cursor-not-allowed"
+          onClick={onCancel}
+        >
+          Cancel
         </button>
       </div>
     </ModalShell>

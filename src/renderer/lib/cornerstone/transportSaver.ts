@@ -27,6 +27,18 @@ export interface TransportSaver {
   rebaseToServer: (containerId: string) => Promise<void>;
   /** Current base version token for a container (null if never saved here). */
   baseToken: (containerId: string) => string | null;
+  /** The XNAT scan a container saves to, if the transport knows it (H8). */
+  targetOf: (containerId: string) => { sessionId: string; scanId: string } | null;
+  /**
+   * H7 discard-local: `toId` replaces `fromId`, reloaded from the server at `versionToken`.
+   * It saves to the same scan, based on that version, and `fromId` is forgotten.
+   */
+  adoptReloaded: (
+    fromId: string,
+    toId: string,
+    target: { sessionId: string; scanId: string },
+    versionToken: string | null,
+  ) => void;
   /** Drop all per-container token state (service reset / container removal). */
   reset: () => void;
 }
@@ -81,6 +93,13 @@ export function createTransportSaver(deps: TransportSaverDeps): TransportSaver {
     },
 
     baseToken: (containerId: string) => baseTokens.get(containerId) ?? null,
+    targetOf: (containerId: string) => deps.transport.targetOf?.(containerId) ?? null,
+    adoptReloaded(fromId, toId, target, versionToken): void {
+      baseTokens.delete(fromId);
+      deps.transport.bindTarget?.(toId, target);
+      if (versionToken) baseTokens.set(toId, versionToken);
+      else baseTokens.delete(toId);
+    },
     reset: () => baseTokens.clear(),
   };
 }

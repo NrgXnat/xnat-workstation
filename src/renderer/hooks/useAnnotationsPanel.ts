@@ -169,6 +169,10 @@ export function useAnnotationsPanel(activeViewportId: string, sourceImageIds: st
   // H7 conflict resolver: which container's conflict dialog is open (opened from the
   // in-place conflict badge; closes when resolved or cancelled).
   const [conflictDialogId, setConflictDialogId] = useState<string | null>(null);
+  // Discard local reloads from the server: in flight → the dialog's actions are disabled;
+  // failed → the error shows in the dialog, and the local version is kept.
+  const [conflictBusy, setConflictBusy] = useState(false);
+  const [conflictError, setConflictError] = useState<string | undefined>(undefined);
   // Review & save unsaved annotations dialog (opened from the in-panel indicator).
   const [reviewOpen, setReviewOpen] = useState(false);
   // Approve / revoke confirmation (D7.11): holds the container awaiting confirmation.
@@ -484,7 +488,7 @@ export function useAnnotationsPanel(activeViewportId: string, sourceImageIds: st
       })();
     },
     onSaveContainer: (id) => { void segmentationService.flushContainerSave(id); }, // manual save → injected transport
-    onResolveConflict: (id) => setConflictDialogId(id), // open the H7 resolver (in-place badge → dialog)
+    onResolveConflict: (id) => { setConflictError(undefined); setConflictDialogId(id); }, // open the H7 resolver (in-place badge → dialog)
     onKebab: () => {}, // open/close handled in-row (ContainerRow owns the menu state)
     onSetAllVisible: (id, visible) => segmentationManager.setAllMembersVisible(id, visible),
     onSetAllLocked: (id, locked) => segmentationManager.setAllMembersLocked(id, locked),
@@ -735,14 +739,35 @@ export function useAnnotationsPanel(activeViewportId: string, sourceImageIds: st
           containerId: conflictDialogId,
           containerLabel: conflictContainer.label,
           onKeepLocal: () => {
+            if (conflictBusy) return;
             void segmentationService.resolveContainerConflict(conflictDialogId, 'keep-local');
+            setConflictError(undefined);
             setConflictDialogId(null);
           },
-          onDiscardLocal: () =>
-            console.warn('[annotationsPanel] Discard local — reloading the server version needs the live download path (TODO, track D).'),
-          onInspect: () =>
-            console.warn('[annotationsPanel] Inspect differences — deferred (conflict-UX diff is an open spec question, D3).'),
-          onCancel: () => setConflictDialogId(null),
+          onDiscardLocal: () => {
+            if (conflictBusy) return;
+            const id = conflictDialogId;
+            setConflictBusy(true);
+            setConflictError(undefined);
+            void segmentationService.resolveContainerConflict(id, 'discard-local').then(
+              () => {
+                setConflictBusy(false);
+                setConflictDialogId((open) => (open === id ? null : open));
+              },
+              (err: unknown) => {
+                console.error('[annotationsPanel] Discard local failed; the local version is kept:', err);
+                setConflictBusy(false);
+                setConflictError(err instanceof Error ? err.message : String(err));
+              },
+            );
+          },
+          onCancel: () => {
+            if (conflictBusy) return;
+            setConflictError(undefined);
+            setConflictDialogId(null);
+          },
+          busy: conflictBusy,
+          error: conflictError,
         }
       : null;
 

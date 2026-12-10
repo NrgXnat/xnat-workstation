@@ -43,6 +43,10 @@ export interface AnnotationTransport {
   save(serialized: SerializedContainer, baseVersionToken: string | null): Promise<SaveResult>;
   /** Current server version token for a container (external-change detection, H6); null if absent. */
   getServerVersion(containerId: string): Promise<string | null>;
+  /** The XNAT scan a container saves to, once known (H8). Optional: the in-memory double has none. */
+  targetOf?(containerId: string): { sessionId: string; scanId: string } | null;
+  /** Point a container at an existing XNAT scan (a reload replaced the container that saved there). */
+  bindTarget?(containerId: string, target: { sessionId: string; scanId: string }): void;
 }
 
 export interface InMemoryTransport extends AnnotationTransport {

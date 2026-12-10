@@ -53,17 +53,45 @@ describe('NameEntryDialog', () => {
 });
 
 describe('ConflictDialog', () => {
-  it('offers the three H7 resolutions', async () => {
+  it('offers Keep local and Discard local', async () => {
     const onKeepLocal = vi.fn();
     const onDiscardLocal = vi.fn();
-    const onInspect = vi.fn();
-    render(<ConflictDialog containerLabel="Pelvis_v3" onKeepLocal={onKeepLocal} onDiscardLocal={onDiscardLocal} onInspect={onInspect} onCancel={vi.fn()} />);
+    render(<ConflictDialog containerLabel="Pelvis_v3" onKeepLocal={onKeepLocal} onDiscardLocal={onDiscardLocal} onCancel={vi.fn()} />);
     await userEvent.click(screen.getByText(/Keep local/));
     await userEvent.click(screen.getByText(/Discard local/));
-    await userEvent.click(screen.getByText(/Inspect differences/));
     expect(onKeepLocal).toHaveBeenCalled();
     expect(onDiscardLocal).toHaveBeenCalled();
-    expect(onInspect).toHaveBeenCalled();
+  });
+
+  it('does not offer "Inspect differences" — it is not built, and a button that does nothing is worse than none', () => {
+    render(<ConflictDialog containerLabel="Pelvis_v3" onKeepLocal={vi.fn()} onDiscardLocal={vi.fn()} onCancel={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: /Inspect differences/ })).toBeNull();
+    expect(screen.getByRole('dialog')).toHaveAttribute('aria-modal', 'true');
+  });
+
+  it('Cancel and Escape close it without resolving', async () => {
+    const onCancel = vi.fn();
+    const onKeepLocal = vi.fn();
+    const onDiscardLocal = vi.fn();
+    render(<ConflictDialog containerLabel="Pelvis_v3" onKeepLocal={onKeepLocal} onDiscardLocal={onDiscardLocal} onCancel={onCancel} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await userEvent.keyboard('{Escape}');
+    expect(onCancel).toHaveBeenCalledTimes(2);
+    expect(onKeepLocal).not.toHaveBeenCalled();
+    expect(onDiscardLocal).not.toHaveBeenCalled();
+  });
+
+  it('while a reload runs every action is disabled; a failed reload is shown in the dialog', () => {
+    const { rerender } = render(
+      <ConflictDialog containerLabel="Pelvis_v3" busy onKeepLocal={vi.fn()} onDiscardLocal={vi.fn()} onCancel={vi.fn()} />,
+    );
+    expect((screen.getAllByRole('button') as HTMLButtonElement[]).every((b) => b.disabled)).toBe(true);
+    expect(screen.getByText(/Reloading/)).toBeTruthy();
+    rerender(
+      <ConflictDialog containerLabel="Pelvis_v3" error="Could not download scan 3001" onKeepLocal={vi.fn()} onDiscardLocal={vi.fn()} onCancel={vi.fn()} />,
+    );
+    expect(screen.getByRole('alert').textContent).toMatch(/Could not download scan 3001/);
+    expect((screen.getAllByRole('button') as HTMLButtonElement[]).some((b) => b.disabled)).toBe(false);
   });
 });
 

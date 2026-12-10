@@ -287,8 +287,9 @@ export default function AnnotationsPanel({ activeViewportId, sourceImageIds }: A
           containerLabel={panel.conflictDialog.containerLabel}
           onKeepLocal={panel.conflictDialog.onKeepLocal}
           onDiscardLocal={panel.conflictDialog.onDiscardLocal}
-          onInspect={panel.conflictDialog.onInspect}
           onCancel={panel.conflictDialog.onCancel}
+          busy={panel.conflictDialog.busy}
+          error={panel.conflictDialog.error}
         />
       )}
       {panel.approvalDialog && (

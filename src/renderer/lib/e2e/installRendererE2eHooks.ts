@@ -32,6 +32,7 @@ import { segmentationService } from '../cornerstone/segmentationService';
 import { annotationService } from '../cornerstone/annotationService';
 import { createMockXnatApi, type MockXnatApi } from '../cornerstone/mockXnatApi';
 import { createXnatTransportService } from '../cornerstone/transportService';
+import { discardLocalAndReload } from '../cornerstone/xnatAutosaveWiring';
 import type { TransportSaver } from '../cornerstone/transportSaver';
 import { useTransportStore } from '../../stores/transportStore';
 import * as contourRep from '../cornerstone/contourRepresentation';
@@ -308,6 +309,8 @@ declare global {
         scans: unknown[];
         filesByScanId: Record<string, string>;
       }) => void;
+      /** Replace one scan's file on the installed fake (another client saved it); the app's download cache is NOT told. */
+      setFakeXnatScanFile: (scanId: string, base64: string) => void;
       /** Restore the real XNAT scan API after installFakeXnatScanApi. */
       restoreXnatScanApi: () => void;
       /** Image ids currently loaded into a panel. */
@@ -432,6 +435,7 @@ function getActiveContourSnapshot(panelId = 'panel_0', targetSegmentationId?: st
 // Mocked-XNAT transport harness state (installed on demand by the E2E).
 let _mockXnat: MockXnatApi | null = null;
 let _transportSvc: TransportSaver | null = null;
+let _fakeScanFiles: Record<string, string> | null = null;
 
 /**
  * Create a container EXACTLY as the side panel's "New Segmentation (SEG)" / "New
@@ -727,23 +731,34 @@ export function installRendererE2eHooks(): void {
         // Stub serialize — the mock stores opaque bytes; this verifies the
         // queue→transport→store path (signal 14/27), not DICOM fidelity. The
         // production serialize is exportToDicomSeg/exportToRtStruct.
-        serialize: async (containerId: string) => ({
-          containerId,
-          kind: segmentationService.getPreferredDicomType(containerId),
-          base64: 'mock-dicom',
-          source: { projectId: 'P', subjectId: 'S', sessionId: 'E2E', sessionLabel: 'E2E', sourceScanId: '4' },
-        }),
+        // A container loaded from (fake) XNAT saves back to the scan it came from, as
+        // the production serialize does (resolveSaveOrigin); a new one to a fixed target.
+        serialize: async (containerId: string) => {
+          const origin = useSegmentationStore.getState().xnatOriginMap[containerId];
+          return {
+            containerId,
+            kind: segmentationService.getPreferredDicomType(containerId),
+            base64: 'mock-dicom',
+            source: origin
+              ? { projectId: origin.projectId, subjectId: 'S', sessionId: origin.sessionId, sessionLabel: 'E2E', sourceScanId: origin.sourceScanId, scanId: origin.scanId }
+              : { projectId: 'P', subjectId: 'S', sessionId: 'E2E', sessionLabel: 'E2E', sourceScanId: '4' },
+          };
+        },
         kindOf: (id: string) => segmentationService.getPreferredDicomType(id),
       });
       segmentationService.setSaveTransport(_transportSvc.saveContainer);
       segmentationService.setXnatAutosaveEnabled(true);
-      // H7 keep-local = re-base onto the server version then re-save (local wins).
-      // discard-local needs the server-download/import path → live track (no-op here).
+      // H7 keep-local = re-base onto the server version then re-save (local wins);
+      // discard-local = the production reload (download via the scan API seam).
       segmentationService.setConflictResolver(async (containerId: string, resolution) => {
+        if (!_transportSvc) return;
         if (resolution === 'keep-local') {
-          await _transportSvc?.rebaseToServer(containerId);
+          await _transportSvc.rebaseToServer(containerId);
           await segmentationService.flushContainerSave(containerId);
+          return;
         }
+        const api = _mockXnat;
+        await discardLocalAndReload(_transportSvc, containerId, (t) => api?.getVersion(t) ?? Promise.resolve(null));
       });
     },
     getTransportEntry: (containerId: string) => {
@@ -1070,6 +1085,8 @@ export function installRendererE2eHooks(): void {
     },
     getDirtyFlag: () => useSegmentationStore.getState().hasUnsavedChanges,
     installFakeXnatScanApi: (config: { sessionId: string; scans: unknown[]; filesByScanId: Record<string, string> }) => {
+      _fakeScanFiles = { ...config.filesByScanId };
+      config = { ...config, filesByScanId: _fakeScanFiles };
       setXnatScanApi({
         getScans: async (sessionId: string) =>
           (sessionId === config.sessionId ? (config.scans as XnatScan[]) : []),
@@ -1081,7 +1098,11 @@ export function installRendererE2eHooks(): void {
         },
       });
     },
-    restoreXnatScanApi: () => setXnatScanApi(null),
+    setFakeXnatScanFile: (scanId: string, base64: string) => {
+      // Mutates in place: the "server" changed, but nothing told the app's download cache.
+      if (_fakeScanFiles) _fakeScanFiles[scanId] = base64;
+    },
+    restoreXnatScanApi: () => { _fakeScanFiles = null; setXnatScanApi(null); },
     getPanelImageIds: (panelId: string) => useViewerStore.getState().panelImageIdsMap[panelId] ?? [],
     primeScanImageIds: (sessionId: string, scanId: string, imageIds: string[]) =>
       dicomwebLoader.primeScanImageIds(sessionId, scanId, imageIds),

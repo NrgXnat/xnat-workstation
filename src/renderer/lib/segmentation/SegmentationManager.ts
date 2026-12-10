@@ -382,7 +382,7 @@ export class SegmentationManager {
     panelId: string,
     arrayBuffer: ArrayBuffer,
     sourceImageIds: string[],
-    options?: { label?: string; epoch?: number },
+    options?: { label?: string; epoch?: number; cleanOnlyLoaded?: boolean },
   ): Promise<{ segmentationId: string; firstNonZeroReferencedImageId: string | null }> {
     if (!this.deps) throw new Error('SegmentationManager not initialized');
 
@@ -416,7 +416,7 @@ export class SegmentationManager {
 
     // Wait two rAF cycles for render pipeline to settle, then clean dirty state
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-    useSegmentationStore.getState()._markClean();
+    this.markLoadClean(segmentationId, options?.cleanOnlyLoaded);
 
     return { segmentationId, firstNonZeroReferencedImageId };
   }
@@ -429,7 +429,7 @@ export class SegmentationManager {
     panelId: string,
     arrayBuffer: ArrayBuffer,
     sourceImageIds: string[],
-    options?: { label?: string; epoch?: number },
+    options?: { label?: string; epoch?: number; cleanOnlyLoaded?: boolean },
   ): Promise<{ segmentationId: string; firstReferencedImageId: string | null }> {
     if (!this.deps) throw new Error('SegmentationManager not initialized');
 
@@ -462,9 +462,24 @@ export class SegmentationManager {
 
     // Wait two rAF cycles for render pipeline to settle, then clean dirty state
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-    useSegmentationStore.getState()._markClean();
+    this.markLoadClean(segmentationId, options?.cleanOnlyLoaded);
 
     return { segmentationId, firstReferencedImageId };
+  }
+
+  /**
+   * A load is not an edit. By default every container is marked clean (the scan-click
+   * paths load into a fresh viewport); `onlyLoaded` clears just the loaded one, for a
+   * reload that must leave other containers' unsaved work marked (H7 discard-local).
+   */
+  private markLoadClean(segmentationId: string, onlyLoaded = false): void {
+    if (!onlyLoaded) {
+      useSegmentationStore.getState()._markClean();
+      return;
+    }
+    const mgr = useSegmentationManagerStore.getState();
+    mgr.clearDirty(segmentationId);
+    if (!mgr.hasDirtySegmentations()) useSegmentationStore.setState({ hasUnsavedChanges: false });
   }
 
   /**
