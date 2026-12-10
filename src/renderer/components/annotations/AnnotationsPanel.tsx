@@ -304,6 +304,16 @@ export default function AnnotationsPanel({ activeViewportId, sourceImageIds }: A
           onCancel={panel.approvalDialog.onCancel}
         />
       )}
+      {panel.deleteLocalDialog && (
+        <ConfirmDialog
+          title={panel.deleteLocalDialog.title}
+          body={panel.deleteLocalDialog.body}
+          confirmLabel="Delete"
+          variant="danger"
+          onConfirm={panel.deleteLocalDialog.onConfirm}
+          onCancel={panel.deleteLocalDialog.onCancel}
+        />
+      )}
       {panel.deleteFromServerDialog && (
         <ConfirmDialog
           title={panel.deleteFromServerDialog.title}

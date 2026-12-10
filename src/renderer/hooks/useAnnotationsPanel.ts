@@ -185,6 +185,9 @@ export function useAnnotationsPanel(activeViewportId: string, sourceImageIds: st
   const [deleteServerId, setDeleteServerId] = useState<string | null>(null);
   const [deleteServerBusy, setDeleteServerBusy] = useState(false);
   const [deleteServerError, setDeleteServerError] = useState<string | null>(null);
+  // Local delete of a container with UNSAVED changes asks first: removal also clears its
+  // undo history, so the work cannot be brought back. Holds the pending container id.
+  const [deleteLocalId, setDeleteLocalId] = useState<string | null>(null);
   const activeSessionId = useViewerStore((s) => s.sessionId);
 
   const containers = useMemo(
@@ -565,6 +568,12 @@ export function useAnnotationsPanel(activeViewportId: string, sourceImageIds: st
     },
     onDeleteContainer: (id) => {
       if (blockedByApproval(id, 'delete container')) return;
+      // Unsaved work is never dropped without asking: confirm first. Nothing to lose ⇒
+      // delete at once, as before.
+      if (containers.find((c) => c.id === id)?.dirty) {
+        setDeleteLocalId(id);
+        return;
+      }
       removeContainerLocally(id);
     },
     // Kebab "Delete from XNAT…" — open the confirm dialog (only reachable for
@@ -841,6 +850,20 @@ export function useAnnotationsPanel(activeViewportId: string, sourceImageIds: st
         }
       : null;
 
+  // ── Delete a container with unsaved changes (row × → confirm) ──
+  const deleteLocalContainer = deleteLocalId ? containers.find((c) => c.id === deleteLocalId) : undefined;
+  const deleteLocalDialog = deleteLocalId && deleteLocalContainer
+    ? {
+        title: `Delete "${deleteLocalContainer.label}"?`,
+        body: 'Its unsaved changes will be lost. This can\'t be undone.',
+        onConfirm: () => {
+          if (!blockedByApproval(deleteLocalId, 'delete container')) removeContainerLocally(deleteLocalId);
+          setDeleteLocalId(null);
+        },
+        onCancel: () => setDeleteLocalId(null),
+      }
+    : null;
+
   // Measurement value/unit per member (signal 32): SR members carry an annotationUID
   // → the annotation's formatted displayText (e.g. "12.5 mm", "45°"). SEG members show
   // their inline geometry metric in the same slot (mockup §3, e.g. "86 cm³").
@@ -921,6 +944,8 @@ export function useAnnotationsPanel(activeViewportId: string, sourceImageIds: st
     approvalDialog,
     // Delete-from-XNAT confirmation (kebab → confirm → deleteScan).
     deleteFromServerDialog,
+    // Local delete of a container with unsaved changes (row × → confirm).
+    deleteLocalDialog,
     // Multi-viewport display state (pill + FoR dimming).
     crossPanelCount,
     // toolbox
