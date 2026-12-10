@@ -21,6 +21,7 @@ import { unifiedToolService } from '../lib/cornerstone/unifiedToolService';
 import { annotationService } from '../lib/cornerstone/annotationService';
 import { segmentationManager } from '../lib/segmentation/segmentationManagerSingleton';
 import { currentContainers } from '../lib/annotations/currentContainers';
+import { nextDefaultContainerLabel } from '../lib/annotations/defaultContainerLabel';
 import { recordContainerSpatialFromViewport } from '../lib/cornerstone/unifiedSegService';
 import { TOOLNAME_TO_CATALOG, toolsForKind } from '../components/annotations/toolCatalog';
 
@@ -89,7 +90,9 @@ function refuseIfApproved(containerId: string, action: string): boolean {
  */
 export async function createContainer(kind: ContainerKind, viewportId: string, sourceImageIds: string[]): Promise<string> {
   if (kind === 'SR') {
-    const id = useAnnotationStore.getState().createSrContainer('Measurement', useViewerStore.getState().sessionId ?? undefined);
+    const store = useAnnotationStore.getState();
+    const label = nextDefaultContainerLabel('Measurement', store.srContainers.map((c) => c.label));
+    const id = store.createSrContainer(label, useViewerStore.getState().sessionId ?? undefined);
     // An empty Measurement set has no images to derive its scan from, so record the scan
     // it was made on now — it is scoped to that scan (listed and leave-guarded there)
     // before its first measurement is drawn.
