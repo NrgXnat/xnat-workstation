@@ -43,6 +43,7 @@ signature. See [module-authoring.md](module-authoring.md) for modules themselves
 | `modules` | Module directories (packed at build time) or `.xwmodule` files (copied), relative to the configuration file |
 | `trustedKeys` | Publisher keys (`module:keygen`'s `public.json` contents) every copy trusts: modules they sign install as Verified |
 | `devTools` | Optional, default `true`: `false` removes developer tools from the packaged app (the open-source edition keeps them; an edition with licensed extensions turns them off) |
+| `testHarness` | Optional, default `false`: `true` makes the packaged app honour `E2E_TESTING=1` (Chromium's stand-in keychain, `ext.testing`). Only for test editions such as `npm run test:edition`'s; any other packaged app ignores the variable, so a user cannot switch extensions into test mode |
 | `extensions` | Optional: extension directories, relative to the configuration file — see [extension-authoring.md](extension-authoring.md). Each is checked and copied **into the app archive**; one the app would refuse fails the build |
 | `publish` | Optional: electron-builder's `publish` configuration for this edition (none by default) |
 
@@ -65,7 +66,14 @@ Every edition is **locked down at packaging** ([extension-framework.md](extensio
 design point 11): Electron's fuses turn off running as plain Node, `NODE_OPTIONS` and
 `--inspect`, load the app only from its archive, and validate the archive's integrity at
 start-up (macOS, Windows). An extension whose files differ from the record's fingerprints is
-refused. Changing an edition's code therefore means rebuilding and re-signing it.
+refused. On macOS and Windows, changing an edition's code therefore means rebuilding the archive
+and patching or re-signing the app.
+
+**Linux has no archive integrity check** (Electron validates the archive on macOS and Windows
+only), and the fingerprints live in the edition record inside that same archive — so on Linux,
+extracting the archive, editing an extension, updating its fingerprint and repacking is enough.
+The fingerprints catch an edit that leaves the record alone; they do not stop one that changes
+both.
 
 ## Building another edition
 

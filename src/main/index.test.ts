@@ -14,7 +14,8 @@ const mocks = vi.hoisted(() => {
     }),
     quit: vi.fn(),
     dock: { setIcon: vi.fn(), hide: vi.fn() },
-    commandLine: { appendSwitch: vi.fn() },
+    commandLine: { appendSwitch: vi.fn(), hasSwitch: vi.fn(() => false) },
+    getPath: vi.fn((name: string) => `/profiles/${name}`),
     setAboutPanelOptions: vi.fn(),
   };
 
@@ -84,6 +85,8 @@ const mocks = vi.hoisted(() => {
       dispose: vi.fn(),
     },
     installMainLogCapture: vi.fn(),
+    initOpenLinks: vi.fn((_host: { getWindow(): unknown; createWindow(): void }) => true),
+    adoptPreviousProfile: vi.fn((_from: string, _to: string) => [] as string[]),
   };
 });
 
@@ -101,7 +104,7 @@ vi.mock('./ipc/moduleHandlers', () => ({
   registerModuleHandlers: mocks.registerModuleHandlers,
   currentEdition: () => edition.current,
 }));
-const edition = vi.hoisted(() => ({ current: null as null | { devTools?: boolean; productName?: string; appName?: string } }));
+const edition = vi.hoisted(() => ({ current: null as null | { devTools?: boolean; testHarness?: boolean; productName?: string; appName?: string } }));
 
 vi.mock('./modules/moduleRuntime', () => ({
   registerModuleRunHandlers: mocks.registerModuleRunHandlers,
@@ -149,6 +152,14 @@ vi.mock('./diagnostics/mainLogBuffer', () => ({
   installMainLogCapture: mocks.installMainLogCapture,
 }));
 
+vi.mock('./openLink', () => ({
+  initOpenLinks: mocks.initOpenLinks,
+}));
+
+vi.mock('./devProfile', () => ({
+  adoptPreviousProfile: mocks.adoptPreviousProfile,
+}));
+
 async function loadMainEntry(): Promise<void> {
   vi.resetModules();
   await import('./index');
@@ -185,7 +196,7 @@ describe('main/index bootstrap', () => {
     expect(mocks.autoUpdateService.initialize).toHaveBeenCalledTimes(1);
     expect(mocks.installMainLogCapture).toHaveBeenCalledTimes(1);
 
-    expect(mocks.app.name).toBe('XNAT');
+    expect(mocks.app.name).toBe('XNAT (dev)');
     expect(mocks.Menu.buildFromTemplate).toHaveBeenCalledTimes(1);
     expect(mocks.Menu.setApplicationMenu).toHaveBeenCalledTimes(1);
 
@@ -198,6 +209,8 @@ describe('main/index bootstrap', () => {
   it('creates packaged renderer window and responds to activate/window-close events', async () => {
     mocks.app.isPackaged = true;
     await loadMainEntry();
+
+    expect(mocks.app.name).toBe('XNAT');
 
     expect(mocks.BrowserWindow).toHaveBeenCalledTimes(1);
     const created = mocks.windowInstances[0];
@@ -241,6 +254,43 @@ describe('main/index bootstrap', () => {
     expect(JSON.stringify((mocks.Menu.buildFromTemplate as any).mock.calls.at(-1)[0])).toContain('toggleDevTools');
   });
 
+  it('takes the single-instance lock before ready and hands the link handler its window', async () => {
+    await loadMainEntry();
+    expect(mocks.initOpenLinks).toHaveBeenCalledTimes(1);
+    const host = mocks.initOpenLinks.mock.calls[0][0];
+    expect(host.getWindow()).toBe(mocks.windowInstances[0]);
+    host.createWindow();
+    expect(mocks.BrowserWindow).toHaveBeenCalledTimes(2);
+  });
+
+  it('a second instance quits at once: no handlers, no window', async () => {
+    mocks.initOpenLinks.mockReturnValueOnce(false);
+    await loadMainEntry();
+    expect(mocks.app.quit).toHaveBeenCalledTimes(1);
+    expect(mocks.registerAuthHandlers).not.toHaveBeenCalled();
+    expect(mocks.BrowserWindow).not.toHaveBeenCalled();
+  });
+
+  it("a development build brings its data over from the folder development builds used before; a packaged, test or --user-data-dir run does not", async () => {
+    await loadMainEntry();
+    expect(mocks.adoptPreviousProfile).toHaveBeenCalledWith('/profiles/appData/XNAT', '/profiles/userData');
+
+    mocks.adoptPreviousProfile.mockClear();
+    mocks.app.isPackaged = true;
+    await loadMainEntry();
+    mocks.app.isPackaged = false;
+    mocks.app.commandLine.hasSwitch.mockReturnValueOnce(true);
+    await loadMainEntry();
+    const before = process.env.E2E_TESTING;
+    process.env.E2E_TESTING = '1';
+    try {
+      await loadMainEntry();
+    } finally {
+      if (before === undefined) delete process.env.E2E_TESTING; else process.env.E2E_TESTING = before;
+    }
+    expect(mocks.adoptPreviousProfile).not.toHaveBeenCalled();
+  });
+
   it('under a test harness, secure storage uses the stand-in keychain — never the user\'s real one', async () => {
     const before = process.env.E2E_TESTING;
     process.env.E2E_TESTING = '1';
@@ -254,5 +304,27 @@ describe('main/index bootstrap', () => {
     mocks.app.commandLine.appendSwitch.mockClear();
     await loadMainEntry();
     expect(mocks.app.commandLine.appendSwitch).not.toHaveBeenCalledWith('use-mock-keychain');
+  });
+
+  // A packaged edition is the licensee's to launch: an environment variable must not switch on
+  // the test harness there (mock keychain, ext.testing) — only an edition built as a test edition.
+  it.each([
+    ['an ordinary packaged edition ignores E2E_TESTING', { devTools: false }, false],
+    ['a packaged test edition honours it', { devTools: false, testHarness: true }, true],
+  ])('%s', async (_label, current, harness) => {
+    const before = process.env.E2E_TESTING;
+    process.env.E2E_TESTING = '1';
+    mocks.app.isPackaged = true;
+    edition.current = current;
+    try {
+      mocks.app.commandLine.appendSwitch.mockClear();
+      await loadMainEntry();
+      expect(mocks.app.commandLine.appendSwitch.mock.calls.some(([s]) => s === 'use-mock-keychain')).toBe(harness);
+      const args: string[] = mocks.windowInstances.at(-1).opts.webPreferences.additionalArguments ?? [];
+      expect(args.includes('--xnat-test-harness')).toBe(harness);
+    } finally {
+      edition.current = null;
+      if (before === undefined) delete process.env.E2E_TESTING; else process.env.E2E_TESTING = before;
+    }
   });
 });

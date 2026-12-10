@@ -29,6 +29,7 @@ import { isPinned } from '../../lib/pinnedItems';
 // eslint-disable-next-line no-restricted-imports -- BOUNDARY-DEBT: pre-rewrite legacy, removed during annotation rebuild (R1–R3)
 import { dicomwebLoader } from '../../lib/cornerstone/dicomwebLoader';
 import { pLimit } from '../../lib/util/pLimit';
+import { downloadDerivedScanFile } from '../../lib/xnat/scanApi';
 import {
   useSessionDerivedIndexStore,
   isDerivedScan,
@@ -313,25 +314,25 @@ export default function XnatBrowser({
   const connection = useConnectionStore((s) => s.connection);
   const pins = pinnedItemsProp ?? [];
   const serverUrl = connection?.serverUrl ?? '';
-  const normalizedServerUrl = serverUrl.replace(/\/$/, '');
+  const webUrl = (connection?.webUrl ?? serverUrl).replace(/\/$/, '');
 
   const buildXnatEntityUrl = useCallback(
     (type: 'project' | 'subject' | 'session', ids: { projectId?: string; subjectId?: string; sessionId?: string }) => {
-      if (!normalizedServerUrl) return null;
+      if (!webUrl) return null;
 
       if (type === 'project' && ids.projectId) {
-        return `${normalizedServerUrl}/data/projects/${encodeURIComponent(ids.projectId)}?format=html`;
+        return `${webUrl}/data/projects/${encodeURIComponent(ids.projectId)}?format=html`;
       }
       if (type === 'subject' && ids.projectId && ids.subjectId) {
-        return `${normalizedServerUrl}/data/projects/${encodeURIComponent(ids.projectId)}/subjects/${encodeURIComponent(ids.subjectId)}?format=html`;
+        return `${webUrl}/data/projects/${encodeURIComponent(ids.projectId)}/subjects/${encodeURIComponent(ids.subjectId)}?format=html`;
       }
       if (type === 'session' && ids.sessionId) {
-        return `${normalizedServerUrl}/data/experiments/${encodeURIComponent(ids.sessionId)}?format=html`;
+        return `${webUrl}/data/experiments/${encodeURIComponent(ids.sessionId)}?format=html`;
       }
 
       return null;
     },
-    [normalizedServerUrl],
+    [webUrl],
   );
 
   const openXnatEntity = useCallback(async (url: string | null) => {
@@ -364,19 +365,6 @@ export default function XnatBrowser({
     [openXnatEntity],
   );
 
-  const downloadDerivedScanFile = useCallback(async (sessionId: string, scanId: string) => {
-    const result = await window.electronAPI.xnat.downloadScanFile(sessionId, scanId);
-    if (!result.ok || !result.data) {
-      throw new Error(result.error || 'Failed to download scan file');
-    }
-    const binaryString = atob(result.data);
-    const bytes = new Uint8Array(binaryString.length);
-    for (let i = 0; i < binaryString.length; i++) {
-      bytes[i] = binaryString.charCodeAt(i);
-    }
-    return bytes.buffer;
-  }, []);
-
   const maybeResolveSessionAssociations = useCallback(
     (sessionId: string, sessionScans: XnatScan[]) => {
       if (!sessionScans.some((scan) => isDerivedScan(scan))) return;
@@ -399,7 +387,7 @@ export default function XnatBrowser({
           }
         });
     },
-    [downloadDerivedScanFile, resolveAssociationsForSession, resolvedSessionIds],
+    [resolveAssociationsForSession, resolvedSessionIds],
   );
 
   // ─── Navigate-to Handler ───────────────────────────────────────
@@ -474,8 +462,10 @@ export default function XnatBrowser({
     }
 
     doNavigate(navigateTo);
+  // Only a new target navigates: the session load resets the derived index, which changes
+  // maybeResolveSessionAssociations, and re-running then would open the session again.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [navigateTo, maybeResolveSessionAssociations]);
+  }, [navigateTo]);
 
   // Clear search when level changes
   useEffect(() => {

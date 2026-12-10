@@ -7,13 +7,18 @@
 import { ipcMain } from 'electron';
 import { IPC } from '../../shared/ipcChannels';
 import * as sessionManager from '../xnat/sessionManager';
+import { testHarness } from '../testHarness';
 
 export function registerAuthHandlers(): void {
-  ipcMain.handle(IPC.XNAT_BROWSER_LOGIN, async (_event, serverUrl: string) => {
+  ipcMain.handle(IPC.XNAT_BROWSER_LOGIN, async (_event, serverUrl: string, options?: { useLoginWindow?: unknown }) => {
     if (typeof serverUrl !== 'string' || serverUrl.trim().length === 0) {
       throw new Error('Invalid payload for xnat:browser-login: serverUrl must be a non-empty string');
     }
-    return sessionManager.browserLogin(serverUrl);
+    return sessionManager.browserLogin(serverUrl, { useLoginWindow: options?.useLoginWindow === true });
+  });
+
+  ipcMain.handle(IPC.XNAT_LOGIN_CANCEL, async () => {
+    sessionManager.cancelLogin();
   });
 
   ipcMain.handle(IPC.XNAT_LOGOUT, async () => {
@@ -28,8 +33,8 @@ export function registerAuthHandlers(): void {
     return sessionManager.getConnectionInfo();
   });
 
-  // E2E testing: direct login without browser popup
-  if (process.env.E2E_TESTING === '1') {
+  // E2E testing: direct login without browser popup (only under the test harness, testHarness.ts)
+  if (testHarness()) {
     ipcMain.handle('e2e:direct-login', async (_event, serverUrl: string, username: string, password: string) => {
       return sessionManager.directLogin(serverUrl, username, password);
     });

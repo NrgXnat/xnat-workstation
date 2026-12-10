@@ -17,7 +17,7 @@ XNAT Workstation is a desktop DICOM medical image viewer built on Electron. It c
 - **State Management**: Zustand (stores in `src/renderer/stores/`)
 - **Medical Imaging**: Cornerstone3D v5 (`@cornerstonejs/core`, `tools`, `adapters`, `dicom-image-loader`, `polymorphic-segmentation`, plus the `metadata` / `utils` peers — all exact-pinned to one version). dicom-image-loader runs with `useLegacyMetadataProvider: true`; see `docs/cornerstone-v5-upgrade-plan.md` for why, and for v5 behaviours the code depends on (stack labelmaps on volume viewports, the `generated:` image loader, `replaceCurrentMemo` mirroring)
 - **DICOM Parsing**: `dcmjs` (direct dependency, same version the adapters use), `dicom-parser` (for low-level binary parsing)
-- **Backend Integration**: XNAT REST API (authenticated via session cookies, proxied through main process)
+- **Backend Integration**: XNAT REST API (authenticated via session cookies, or a bearer token after browser sign-in — docs/authentication.md; proxied through main process)
 
 ## Project Structure
 
@@ -108,7 +108,7 @@ Cornerstone3D services in `src/renderer/lib/cornerstone/` are singleton modules 
 ### XNAT Integration
 
 - Images load via DICOMweb (wadouri) through a local proxy (`/dicomweb` in Vite config proxies to `localhost:8081`, which the main process serves)
-- DICOM SEG files are uploaded/downloaded as base64 over IPC
+- DICOM SEG files are uploaded as base64 over IPC; scan files download as bytes (`Uint8Array`)
 - SEG scan IDs follow convention `30xx` where `xx` is the source scan number (e.g., scan 3004 is a SEG for scan 4)
 
 ## TypeScript Configuration

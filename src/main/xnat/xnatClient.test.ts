@@ -139,6 +139,24 @@ describe('XnatClient', () => {
     await expect(client2.authenticatedFetch('/data/projects')).rejects.toThrow('XNAT API error: 500 server issue');
   });
 
+  it('getScanVersionToken fetches a file only on its own server: an absolute uri elsewhere is never sent credentials', async () => {
+    const client = new XnatClient('https://xnat.example/xnat');
+    await client.setAuthFromBrowserLogin({ jsessionId: 'J1', username: 'dan', serverCookies: [], csrfToken: null });
+    const files = vi.spyOn(client, 'getScanFiles');
+
+    for (const uri of ['http://elsewhere.example/f.dcm', 'https://xnat.example/other/f.dcm', 'https://xnat.example.evil/xnat/f.dcm']) {
+      files.mockResolvedValueOnce([{ uri }] as never);
+      mocks.fetch.mockClear();
+      await expect(client.getScanVersionToken('E1', '3001')).resolves.toBeNull();
+      expect(mocks.fetch).not.toHaveBeenCalled();
+    }
+
+    files.mockResolvedValueOnce([{ uri: 'https://xnat.example/xnat/data/experiments/E1/scans/3001/f.dcm' }] as never);
+    mocks.fetch.mockResolvedValueOnce(new Response('x', { status: 200, headers: { etag: '"v1"' } }));
+    await expect(client.getScanVersionToken('E1', '3001')).resolves.toBe('etag:"v1"');
+    expect(String(mocks.fetch.mock.calls[0][0])).toBe('https://xnat.example/xnat/data/experiments/E1/scans/3001/f.dcm');
+  });
+
   it('rawRequest (extensions): HTTP errors are returned, not thrown; CSRF as for any request; auth still enforced', async () => {
     const client = new XnatClient('https://xnat.example');
     await expect(client.rawRequest('/data/projects')).rejects.toBeInstanceOf(XnatAuthError);
@@ -191,7 +209,7 @@ describe('XnatClient', () => {
     const fetchOptions = mocks.fetch.mock.calls[1][1] as RequestInit;
     const headers = new Headers(fetchOptions.headers as HeadersInit);
     expect(headers.get('X-Test')).toBe('1');
-    expect(headers.get('User-Agent')).toBe('XNATDesktopClient');
+    expect(headers.get('User-Agent')).toMatch(/^XNATWorkstation\/\S+$/);
   });
 
   it('retrieves current user first/last name from the XAPI profile endpoint when available', async () => {
@@ -249,6 +267,69 @@ describe('XnatClient', () => {
     );
   });
 
+  it('getSession finds a session under its project, with the subject\'s label', async () => {
+    const client = new XnatClient('https://xnat.example');
+    await client.setAuthFromBrowserLogin({ jsessionId: 'J1', username: 'dan', serverCookies: [], csrfToken: null });
+
+    mocks.fetch.mockResolvedValueOnce(makeJsonResponse({
+      items: [{ data_fields: { ID: 'XNAT_E00012', label: 'MR_Visit1', project: 'P1', subject_ID: 'XNAT_S00007' } }],
+    }));
+    mocks.fetch.mockResolvedValueOnce(makeJsonResponse({
+      items: [{ data_fields: { ID: 'XNAT_S00007', label: 'Subject07' } }],
+    }));
+
+    await expect(client.getSession('P1', 'MR_Visit1')).resolves.toEqual({
+      projectId: 'P1',
+      subjectId: 'XNAT_S00007',
+      subjectLabel: 'Subject07',
+      sessionId: 'XNAT_E00012',
+      sessionLabel: 'MR_Visit1',
+    });
+    expect(mocks.fetch).toHaveBeenNthCalledWith(1, 'https://xnat.example/data/projects/P1/experiments/MR_Visit1?format=json', expect.any(Object));
+    expect(mocks.fetch).toHaveBeenNthCalledWith(2, 'https://xnat.example/data/projects/P1/subjects/XNAT_S00007?format=json', expect.any(Object));
+  });
+
+  it('getSession: no experiment is null; a failed subject lookup only loses the label', async () => {
+    const client = new XnatClient('https://xnat.example');
+    await client.setAuthFromBrowserLogin({ jsessionId: 'J1', username: 'dan', serverCookies: [], csrfToken: null });
+
+    mocks.fetch.mockResolvedValueOnce(makeJsonResponse({ items: [] }));
+    await expect(client.getSession('P1', 'XNAT_E9')).resolves.toBeNull();
+
+    mocks.fetch.mockResolvedValueOnce(makeJsonResponse({ items: [{ data_fields: { ID: 'XNAT_E1', project: 'P1', subject_ID: 'XNAT_S1' } }] }));
+    mocks.fetch.mockResolvedValueOnce(new Response('Forbidden', { status: 403 }));
+    await expect(client.getSession('P1', 'XNAT_E1')).resolves.toEqual({
+      projectId: 'P1', subjectId: 'XNAT_S1', subjectLabel: undefined, sessionId: 'XNAT_E1', sessionLabel: 'XNAT_E1',
+    });
+
+    mocks.fetch.mockResolvedValueOnce(new Response('Not Found', { status: 404 }));
+    await expect(client.getSession('P1', 'XNAT_E404')).rejects.toThrow('404');
+  });
+
+  it('getSession: a session from another project is null unless it is shared into this one', async () => {
+    const client = new XnatClient('https://xnat.example');
+    await client.setAuthFromBrowserLogin({ jsessionId: 'J1', username: 'dan', serverCookies: [], csrfToken: null });
+    const experiment = (shares: string[]) => makeJsonResponse({
+      items: [{
+        data_fields: { ID: 'XNAT_E5', label: 'MR5', project: 'P2', subject_ID: 'XNAT_S5' },
+        children: [
+          { field: 'scans/scan', items: [{ data_fields: { ID: '1' } }] },
+          { field: 'sharing/share', items: shares.map((project) => ({ data_fields: { project, label: 'MR5' } })) },
+        ],
+      }],
+    });
+
+    mocks.fetch.mockResolvedValueOnce(experiment(['P3']));
+    await expect(client.getSession('P1', 'XNAT_E5')).resolves.toBeNull();
+    expect(mocks.fetch).toHaveBeenCalledTimes(1);
+
+    mocks.fetch.mockResolvedValueOnce(experiment(['P3', 'P1']));
+    mocks.fetch.mockResolvedValueOnce(makeJsonResponse({ items: [{ data_fields: { ID: 'XNAT_S5', label: 'S5' } }] }));
+    await expect(client.getSession('P1', 'XNAT_E5')).resolves.toEqual({
+      projectId: 'P1', subjectId: 'XNAT_S5', subjectLabel: 'S5', sessionId: 'XNAT_E5', sessionLabel: 'MR5',
+    });
+  });
+
   it('filters DICOM resources in getScanFiles', async () => {
     const client = new XnatClient('https://xnat.example');
     await client.setAuthFromBrowserLogin({
@@ -290,7 +371,6 @@ describe('XnatClient', () => {
       csrfToken: null,
     });
 
-    mockCatalog404(); // catalog endpoint returns 404, falls back to /files
     mocks.fetch
       .mockResolvedValueOnce(
         makeJsonResponse({
@@ -309,14 +389,14 @@ describe('XnatClient', () => {
     expect(Buffer.isBuffer(buffer)).toBe(true);
     expect(buffer.toString('ascii', 128, 132)).toBe('DICM');
     expect(buffer.length).toBe(132 + 6);
-    // Call 1: catalog 404, call 2: /files, call 3: /bad, call 4: /good
+    // Call 1: /files, call 2: /bad, call 3: /good
     expect(mocks.fetch).toHaveBeenNthCalledWith(
-      3,
+      2,
       'https://xnat.example/bad',
       expect.any(Object),
     );
     expect(mocks.fetch).toHaveBeenNthCalledWith(
-      4,
+      3,
       'https://xnat.example/good',
       expect.any(Object),
     );
@@ -326,7 +406,6 @@ describe('XnatClient', () => {
     const client = new XnatClient('https://xnat.example');
     await client.setAuthFromBrowserLogin({ jsessionId: 'J1', username: 'dan', serverCookies: [], csrfToken: null });
 
-    mockCatalog404(); // catalog endpoint 404 → fall back to /files
     mocks.fetch
       .mockResolvedValueOnce(
         makeJsonResponse({
@@ -344,8 +423,55 @@ describe('XnatClient', () => {
     const buffer = await client.downloadScanFile('XNAT_E001', '3003');
     expect(Buffer.isBuffer(buffer)).toBe(true);
     expect(buffer.toString('ascii', 128, 132)).toBe('DICM'); // the 404 candidate was skipped, /real used
-    expect(mocks.fetch).toHaveBeenNthCalledWith(3, 'https://xnat.example/missing', expect.any(Object));
-    expect(mocks.fetch).toHaveBeenNthCalledWith(4, 'https://xnat.example/real', expect.any(Object));
+    expect(mocks.fetch).toHaveBeenNthCalledWith(2, 'https://xnat.example/missing', expect.any(Object));
+    expect(mocks.fetch).toHaveBeenNthCalledWith(3, 'https://xnat.example/real', expect.any(Object));
+  });
+
+  it('downloadScanFile lists the scan files and downloads one, without asking for the DICOM catalog', async () => {
+    const client = new XnatClient('https://xnat.example');
+    await client.setAuthFromBrowserLogin({ jsessionId: 'J1', username: 'dan', serverCookies: [], csrfToken: null });
+
+    mocks.fetch
+      .mockResolvedValueOnce(
+        makeJsonResponse({
+          ResultSet: { Result: [{ Name: 'seg.dcm', URI: '/data/experiments/XNAT_E001/scans/3004/resources/secondary/files/seg.dcm', collection: 'secondary' }] },
+        }),
+      )
+      .mockResolvedValueOnce(new Response(new Uint8Array([0x02, 0x00, 0x00, 0x00, 0xee]), { status: 200 }));
+
+    const buffer = await client.downloadScanFile('XNAT_E001', '3004');
+
+    expect(buffer.toString('ascii', 128, 132)).toBe('DICM');
+    const urls = mocks.fetch.mock.calls.map(([url]) => String(url));
+    expect(urls).toEqual([
+      expect.stringContaining('/data/experiments/XNAT_E001/scans/3004/files'),
+      'https://xnat.example/data/experiments/XNAT_E001/scans/3004/resources/secondary/files/seg.dcm',
+    ]);
+  });
+
+  it('downloadScanFile falls back to the DICOM catalog when the listing has no DICOM file', async () => {
+    const client = new XnatClient('https://xnat.example');
+    await client.setAuthFromBrowserLogin({ jsessionId: 'J1', username: 'dan', serverCookies: [], csrfToken: null });
+
+    mocks.fetch
+      .mockResolvedValueOnce(makeJsonResponse({ ResultSet: { Result: [] } }))
+      .mockResolvedValueOnce(
+        new Response(
+          '<cat:DCMCatalog xmlns:cat="http://nrg.wustl.edu/catalog"><cat:entries>'
+          + '<cat:entry URI="1.dcm" format="DICOM" instanceNumber="1"/>'
+          + '</cat:entries></cat:DCMCatalog>',
+          { status: 200, headers: { 'content-type': 'text/xml' } },
+        ),
+      )
+      .mockResolvedValueOnce(new Response(new Uint8Array([0x02, 0x00, 0x00, 0x00, 0xee]), { status: 200 }));
+
+    const buffer = await client.downloadScanFile('XNAT_E001', '11');
+
+    expect(buffer.toString('ascii', 128, 132)).toBe('DICM');
+    expect(mocks.fetch).toHaveBeenLastCalledWith(
+      'https://xnat.example/data/experiments/XNAT_E001/scans/11/resources/DICOM/files/1.dcm',
+      expect.any(Object),
+    );
   });
 
   it('resolves SOPClassUID when getScans includes SOP UID metadata probing', async () => {
@@ -672,5 +798,96 @@ describe('XnatClient', () => {
     // clearCookies now reads from the jar and removes all domain cookies
     expect(client.isAuthenticated).toBe(false);
     expect(client.currentUsername).toBe('');
+  });
+});
+
+describe('XnatClient bearer mode', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.fetch.mockReset();
+  });
+
+  function bearer(token = 'AT1') {
+    return {
+      getAccessToken: vi.fn(async () => token),
+      refreshIfStale: vi.fn(async () => 'AT2'),
+    };
+  }
+
+  it('sends the token and a non-browser User-Agent, with no cookies and no CSRF token', async () => {
+    mocks.fetch.mockResolvedValue(new Response('', { status: 200 }));
+    const client = new XnatClient('https://xnat-api.example.org', bearer());
+
+    await client.rawRequest('/data/experiments/E1?x=1', { method: 'PUT', headers: { 'Content-Type': 'text/plain' } });
+
+    const [url, init] = mocks.fetch.mock.calls[0];
+    expect(url).toBe('https://xnat-api.example.org/data/experiments/E1?x=1');
+    expect(init.credentials).toBe('omit');
+    const headers = new Headers(init.headers);
+    expect(headers.get('Authorization')).toBe('Bearer AT1');
+    expect(headers.get('User-Agent')).toMatch(/^XNATWorkstation\/\S+$/);
+    expect(headers.get('Content-Type')).toBe('text/plain');
+    expect(client.authMode).toBe('bearer');
+    expect(client.isAuthenticated).toBe(true);
+  });
+
+  it('refreshes once on a 401 and retries with the new token', async () => {
+    mocks.fetch
+      .mockResolvedValueOnce(new Response('', { status: 401 }))
+      .mockResolvedValueOnce(makeJsonResponse({ ResultSet: { Result: [] } }));
+    const auth = bearer();
+    const client = new XnatClient('https://xnat-api.example.org', auth);
+
+    await expect(client.getProjects()).resolves.toEqual([]);
+    expect(auth.refreshIfStale).toHaveBeenCalledWith('AT1');
+    expect(new Headers(mocks.fetch.mock.calls[1][1].headers).get('Authorization')).toBe('Bearer AT2');
+  });
+
+  it('turns a 401 it cannot refresh past into an auth error', async () => {
+    mocks.fetch.mockResolvedValue(new Response('', { status: 401 }));
+    const auth = bearer();
+    auth.refreshIfStale.mockRejectedValue(new Error('session ended'));
+    const client = new XnatClient('https://xnat-api.example.org', auth);
+
+    await expect(client.getProjects()).rejects.toBeInstanceOf(XnatAuthError);
+    expect(mocks.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('runs one token refresh for concurrent 401s', async () => {
+    const { OidcSession } = await import('./oidcSession');
+    let refreshes = 0;
+    const idpFetch = vi.fn(async () => {
+      refreshes += 1;
+      await new Promise((r) => setTimeout(r, 5));
+      return new Response(JSON.stringify({ access_token: 'AT2', refresh_token: 'RT2', expires_in: 300 }), { status: 200 });
+    });
+    const session = new OidcSession(
+      { tokenEndpoint: 'https://idp.example.org/token', clientId: 'c', storeKey: 'k' },
+      { fetch: idpFetch, store: null },
+      { accessToken: 'AT1', refreshToken: 'RT1', expiresIn: 300 },
+    );
+    mocks.fetch.mockImplementation(async (_url: string, init: RequestInit) =>
+      new Headers(init.headers).get('Authorization') === 'Bearer AT2'
+        ? new Response('ok', { status: 200 })
+        : new Response('', { status: 401 }));
+    const client = new XnatClient('https://xnat-api.example.org', session);
+
+    const responses = await Promise.all([1, 2, 3, 4].map(() => client.rawRequest('/data/projects')));
+
+    expect(responses.map((r) => r.status)).toEqual([200, 200, 200, 200]);
+    expect(refreshes).toBe(1);
+  });
+
+  it('checks the session with /xapi/users/username and never calls /data/JSESSION', async () => {
+    mocks.fetch.mockResolvedValue(new Response('dan', { status: 200 }));
+    const client = new XnatClient('https://xnat-api.example.org', bearer());
+    client.setBearerUsername('dan');
+
+    await expect(client.validateSession()).resolves.toBe('dan');
+    await client.disconnect();
+
+    const urls = mocks.fetch.mock.calls.map(([u]) => u);
+    expect(urls).toEqual(['https://xnat-api.example.org/xapi/users/username']);
+    expect(mocks.cookieSet).not.toHaveBeenCalled();
   });
 });

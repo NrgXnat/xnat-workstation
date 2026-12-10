@@ -9,6 +9,7 @@
  */
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import { IPC } from '../shared/ipcChannels';
+import { TEST_HARNESS_ARG } from '../shared/testHarness';
 
 // A module run's message port (branch 9): relayed to the page, which talks to the sandbox on it.
 ipcRenderer.on(IPC.MODULES_RUN_PORT, (e, info: { runId: string }) => {
@@ -22,8 +23,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
   platform: process.platform,
 
   xnat: {
-    browserLogin: (serverUrl: string) =>
-      ipcRenderer.invoke(IPC.XNAT_BROWSER_LOGIN, serverUrl),
+    browserLogin: (serverUrl: string, options?: { useLoginWindow?: boolean }) =>
+      ipcRenderer.invoke(IPC.XNAT_BROWSER_LOGIN, serverUrl, options),
+
+    cancelLogin: () =>
+      ipcRenderer.invoke(IPC.XNAT_LOGIN_CANCEL),
 
     logout: () =>
       ipcRenderer.invoke(IPC.XNAT_LOGOUT),
@@ -50,6 +54,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.invoke(IPC.XNAT_GET_SCAN_FILES, sessionId, scanId),
     getProjectSessions: (projectId: string) =>
       ipcRenderer.invoke(IPC.XNAT_GET_PROJECT_SESSIONS, projectId),
+    getSession: (projectId: string, session: string) =>
+      ipcRenderer.invoke(IPC.XNAT_GET_SESSION, projectId, session),
 
     downloadScanFile: (sessionId: string, scanId: string) =>
       ipcRenderer.invoke(IPC.XNAT_DOWNLOAD_SCAN_FILE, sessionId, scanId),
@@ -242,8 +248,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
     },
     openFile: (id: string, options?: unknown) => ipcRenderer.invoke(IPC.EXTENSIONS_FILE_OPEN, id, options ?? {}),
     saveFile: (id: string, options: unknown) => ipcRenderer.invoke(IPC.EXTENSIONS_FILE_SAVE, id, options),
-    /** The app runs under a test harness (ext.testing). */
-    testing: process.env.E2E_TESTING === '1',
+    /** The app runs under a test harness (ext.testing) — main decides (src/main/testHarness.ts). */
+    testing: process.argv.includes(TEST_HARNESS_ARG),
     onChannelMessage: (callback: (id: string, message: unknown) => void) => {
       const wrapped = (_e: unknown, id: string, message: unknown) => callback(id, message);
       ipcRenderer.on(IPC.EXTENSIONS_CHANNEL_MESSAGE, wrapped);
@@ -268,6 +274,18 @@ contextBridge.exposeInMainWorld('electronAPI', {
     /** Renderer reports the user's decision back to main. */
     sendCloseDecision: (decision: 'proceed' | 'cancel') =>
       ipcRenderer.send(IPC.APP_CLOSE_DECISION, decision),
+  },
+
+  /** xnat-workstation:// links (docs/open-from-link.md): told when one arrives, then take it. */
+  openLink: {
+    take: () => ipcRenderer.invoke(IPC.OPEN_LINK_TAKE),
+    onReceived: (callback: () => void) => {
+      const wrapped = () => callback();
+      ipcRenderer.on(IPC.OPEN_LINK_RECEIVED, wrapped);
+      return () => {
+        ipcRenderer.removeListener(IPC.OPEN_LINK_RECEIVED, wrapped);
+      };
+    },
   },
 
   updater: {
@@ -295,7 +313,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   },
 
   on: (channel: string, callback: (...args: unknown[]) => void) => {
-    const allowedChannels = [IPC.XNAT_SESSION_EXPIRED];
+    const allowedChannels = [IPC.XNAT_SESSION_EXPIRED, IPC.XNAT_LOGIN_PROGRESS];
     if (!allowedChannels.includes(channel as any)) {
       console.warn(`[preload] Blocked IPC listener for unknown channel: ${channel}`);
       return () => {};
