@@ -1,7 +1,13 @@
 # 4. Finding and opening images
 
-> **Draft status.** Written from the code on `main` (2026-11-06); not yet walked through in the
-> running app. To verify: whether clicking a scan loads into the active viewport or replaces
+> **Draft status.** Written from the code on `main` (2026-11-06; links section 2026-12-10); not
+> yet walked through in the running app. To verify: each link case in *Opening a session from a
+> link* — with an installed build, open an `xnat-workstation://open?…` link (a) while signed in
+> to its server, (b) while signed out, (c) for a server not in the recent list (the question
+> **Open a session from** host**?**), (d) while signed in to another server (**Switch to …?**);
+> that the browser's own "open this app?" prompt appears first; the **Don't open it** link on
+> the sign-in screen; the toasts for a missing session and for a scan that is not an image
+> scan; whether clicking a scan loads into the active viewport or replaces
 > the whole layout; where the session-level "open all" action is, if any; that dropping a
 > *folder* of DICOM files is not supported (the code accepts files, not folders) — if so, say
 > it plainly here and consider fixing it; the exact icons for pin and "open in XNAT".
@@ -73,6 +79,39 @@ server.
 Projects and sessions have an **Open in XNAT** button that opens the corresponding page of
 XNAT's web interface in your browser — useful for checking a session's details, its other
 files, or who has access.
+
+## Opening a session from a link
+
+A web page — a study's tracking site, a worklist, an e-mail — can carry a link that opens a
+session straight in XNAT Workstation. Such links start with `xnat-workstation://` and name the
+server, the project, the session and, optionally, the scan to show first. (For people who make
+such pages, the link format is in [Opening a session from a web link](../open-from-link.md).)
+
+Click the link. Your browser usually asks whether to open XNAT Workstation; allow it. The app
+starts if it is not already running, and then:
+
+- **If you are signed in to that server**, the session opens as if you had chosen it in the
+  browser, showing the scan the link names. If that session is already open, only the scan is
+  loaded.
+- **If you are not signed in**, the sign-in screen appears with the link's server filled in and
+  the note *Sign in to open the linked session.* Sign in (chapter 3), and the session opens.
+  If sign-in fails or you cancel it, the link waits: sign in again within 10 minutes and it
+  still opens. To forget it, click **Don't open it** in that note.
+- **If you have never signed in to that server** from this computer, the app asks first:
+  **Open a session from** *server***?** — saying you have not connected to it before. Click
+  **Open** only if you know and trust the server; otherwise **Cancel**.
+- **If you are signed in to a different server**, the app asks **Switch to** *server***?**,
+  because opening the link signs you out of the server you are on. If you have unsaved
+  annotations, you then get the same **Save Draft** / **Discard** choice as when signing out
+  (chapter 3).
+
+If the link names a session you cannot see — it does not exist in that project, or you do not
+have access — the app says so and stays where it is. If the scan it names is not an image scan
+of the session, the session opens without it.
+
+A link that arrives while you are in the middle of signing in to the same server is opened
+once you are signed in; one for another server asks you to finish or cancel that sign-in first,
+then click the link again.
 
 ## Opening DICOM files from your computer
 
