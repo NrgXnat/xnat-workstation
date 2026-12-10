@@ -1,0 +1,17 @@
+{
+  "name": "xnat-workstation-user-guide-site",
+  "private": true,
+  "description": "The VitePress site for docs/user-guide. Separate from the app's package so its dependencies never reach the app or its CI.",
+  "type": "module",
+  "scripts": {
+    "predev": "node link-guide.mjs",
+    "dev": "vitepress dev",
+    "prebuild": "node link-guide.mjs",
+    "build": "vitepress build",
+    "prepreview": "node link-guide.mjs",
+    "preview": "vitepress preview"
+  },
+  "devDependencies": {
+    "vitepress": "1.6.4"
+  }
+}
