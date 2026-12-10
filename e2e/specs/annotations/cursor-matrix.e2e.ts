@@ -74,7 +74,7 @@ async function segPanel(page: Page) {
   return panel;
 }
 
-test('every tool shows the right cursor in both modes, and Shift restores it', async ({ page }) => {
+test('every tool shows the right cursor in both modes, and Shift restores it', { tag: '@webgpu' }, async ({ page }) => {
   await loadFixture(page, 'ct-axial-300', 'panel_0');
   await page.evaluate(() => (window as unknown as Win).__XNAT_E2E__.resetUnifiedSegmentations());
   const panel = await segPanel(page);
@@ -112,7 +112,7 @@ test('every tool shows the right cursor in both modes, and Shift restores it', a
   }
 });
 
-test('no segmentation tool leaves the bare OS arrow over the image', async ({ page }) => {
+test('no segmentation tool leaves the bare OS arrow over the image', { tag: '@webgpu' }, async ({ page }) => {
   // "Sometimes an arrow pointer shows up." `auto`/`default` means nothing was set.
   await loadFixture(page, 'ct-axial-300', 'panel_0');
   await page.evaluate(() => (window as unknown as Win).__XNAT_E2E__.resetUnifiedSegmentations());

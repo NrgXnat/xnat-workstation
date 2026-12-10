@@ -1,0 +1,135 @@
+name: E2E
+
+# The offline E2E suite (Playwright projects smoke + app) on a GPU-less runner: Xvfb for the
+# display, SwiftShader for WebGL2 and WebGPU. Four shards run side by side on one build.
+#
+#   - Runs on pull requests and codex/** pushes that change code (a docs-only change reports and
+#     stops, as ci.yml does), on every push to main, and by hand.
+#   - Not run here: the sweep (project sweep, ~30 min; release:check runs it), the live specs
+#     (project auth: they need XNAT credentials, which never go to CI), and the specs tagged
+#     @webgpu. Those use Region's grow-cut, which needs a 1.99 GB GPU buffer; SwiftShader's
+#     WebGPU allows 1 GB, so the app rightly turns Region off here. release:check runs them on
+#     a machine with a GPU.
+#
+# See e2e/specs/README.md, "E2E and CI".
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+      - 'codex/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_OPTIONS: --max-old-space-size=6144
+
+jobs:
+  build:
+    name: E2E build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      run: ${{ steps.plan.outputs.mode != 'skip' }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # The same classification as ci.yml: a docs-only change has nothing for E2E to check.
+      - name: Classify changes
+        id: plan
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: node scripts/change-areas.mjs ci ${PR_BASE:+--base "$PR_BASE"}
+
+      - name: Set up Node.js
+        if: steps.plan.outputs.mode != 'skip'
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+
+      - name: Install dependencies
+        if: steps.plan.outputs.mode != 'skip'
+        run: npm ci
+
+      - name: Build application
+        if: steps.plan.outputs.mode != 'skip'
+        run: npm run build
+
+      - name: Upload build
+        if: steps.plan.outputs.mode != 'skip'
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-dist
+          path: dist/
+          retention-days: 1
+
+  e2e:
+    name: E2E (offline ${{ matrix.shard }}/4)
+    needs: build
+    if: needs.build.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Download build
+        uses: actions/download-artifact@v4
+        with:
+          name: e2e-dist
+          path: dist/
+
+      # dciodvfy validates the exported SEG (transport/seg-export-roundtrip); Xvfb is the display.
+      - name: Install DICOM validator and Xvfb
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y dicom3tools xvfb
+
+      # --max-failures=0: report every failure, not just the first (the config stops at one).
+      - name: Run offline E2E
+        env:
+          DCIODVFY_BIN: /usr/bin/dciodvfy
+          E2E_ELECTRON_ARGS: >-
+            --use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader
+            --ignore-gpu-blocklist --enable-unsafe-webgpu --use-webgpu-adapter=swiftshader
+        run: >-
+          xvfb-run -a -s "-screen 0 1920x1080x24"
+          npx playwright test --config playwright.config.ts --project=smoke --project=app
+          --grep-invert @webgpu --shard=${{ matrix.shard }}/4 --max-failures=0
+
+      - name: Upload report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-report-${{ matrix.shard }}
+          path: |
+            e2e/playwright-report/
+            e2e/test-results/
+          retention-days: 7
