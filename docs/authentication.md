@@ -65,15 +65,25 @@ The document is used only if all of these hold; otherwise the login window opens
 
 The app then fetches `<issuer>/.well-known/openid-configuration` and requires its `issuer` to match exactly and `code_challenge_methods_supported` to include `S256`.
 
+### Confirming the identity provider
+
+The server's document chooses the identity provider, so the app asks the user before it signs in through a provider it has no reason to expect for that server (`checkSignInProvider()` in `src/main/xnat/signInProviders.ts`):
+
+- A server not seen before whose provider is on its own registrable domain (the same Public Suffix List check as above, e.g. `xnat.uni.edu` and `login.uni.edu`) signs in without a question.
+- A provider on another domain gets a dialog naming both hosts: "Sign in to *server* through *provider*?". Cancel signs in to nothing and shows no error.
+- A server that signed in through one provider and now names another gets a dialog naming the old and the new provider, whatever their domains.
+
+Accepted pairings are kept in `sign-in-providers.json` under the app's user data folder (server URL → issuer; nothing secret). The check runs in `browserLogin()` before any browser flow: main answers `{ success: false, confirmProvider }`, the renderer asks (`confirmSignInProvider()` in `connectionStore.ts`), and signs in again with `confirmedProvider` set to that issuer when the user agrees.
+
 ### The browser flow
 
 `authorizeInBrowser()` in `src/main/xnat/oidcLogin.ts`, all in the main process:
 
 1. Generates a PKCE verifier (32 random bytes, base64url), its S256 challenge, and a random `state`.
-2. Starts an HTTP listener on `127.0.0.1` only, on a random port, and uses `http://127.0.0.1:<port>/callback` as the redirect URI ([RFC 8252](https://www.rfc-editor.org/rfc/rfc8252) section 7.3; the client is registered with `http://127.0.0.1/callback`, and the provider accepts any port). The listener answers one request to `/callback` whose `Host` is that address, shows a short "Signed in" or "Sign-in failed" page, and closes. It gives up after 10 minutes, or when the user clicks Cancel in the login form.
+2. Starts an HTTP listener on `127.0.0.1` only, on a random port, and uses `http://127.0.0.1:<port>/callback` as the redirect URI ([RFC 8252](https://www.rfc-editor.org/rfc/rfc8252) section 7.3; the client is registered with `http://127.0.0.1/callback`, and the provider accepts any port). The listener answers one request to `/callback` whose `Host` is that address and whose `state` is this sign-in's, shows a short "Signed in" or "Sign-in failed" page, and closes. A callback with another `state` gets `400` and the listener keeps waiting, so another local process that finds the port cannot end the sign-in. It gives up after 10 minutes, or when the user clicks Cancel in the login form.
 3. Opens the authorization URL with `shell.openExternal`. The login form shows "Continue in your browser" with the identity provider's host.
 4. Checks the callback: `state` must match; `iss` ([RFC 9207](https://www.rfc-editor.org/rfc/rfc9207)) must equal the issuer when present, and must be present when the provider advertises `authorization_response_iss_parameter_supported`; an `error` fails the sign-in.
-5. Exchanges the code at the token endpoint with the verifier.
+5. Exchanges the code at the token endpoint with the verifier. Requests to the token and revocation endpoints never follow a redirect (`redirect: 'error'`), which would resend the code and verifier, or the refresh token.
 
 If the flow fails (timeout, a refused or mismatched response), the login form shows the error and a **Use the XNAT login window instead** button. Cancel returns to the form with no error.
 
@@ -91,6 +101,8 @@ XNAT answers a valid token whose user has no XNAT account yet with `403` "no XNA
 - on `401`, refreshes the access token and retries once.
 
 The webRequest interceptor does the same for the renderer's Cornerstone image fetches: for URLs under `xnat_api_url` only, it sets `Authorization` and the User-Agent and removes any `Cookie` header (`withBearerAuth()` in `sessionManager.ts`).
+
+In bearer mode the interceptor sees every request of the default session and removes a `Bearer` `Authorization` header from any request outside `xnat_api_url` (`withoutBearer()`). Chromium keeps an `Authorization` header across a redirect to another origin, an `http` one included, so without it a redirect from XNAT would carry the token away. It is installed before the first request with the token, during sign-in, and removed if sign-in fails.
 
 Links meant for a person's browser ("open in XNAT") use `xnat_web_url` (`connection.webUrl`).
 

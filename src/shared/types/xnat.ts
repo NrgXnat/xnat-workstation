@@ -29,11 +29,30 @@ export interface XnatLoginResult {
   connection?: XnatConnectionInfo;
   /** Browser sign-in failed; XNAT's login window may still work. */
   canUseLoginWindow?: boolean;
+  /**
+   * Nothing was attempted: the server signs in through an identity provider the user has not
+   * accepted for it. Ask, and sign in again with `confirmedProvider` if they agree.
+   */
+  confirmProvider?: XnatProviderConfirmation;
+}
+
+/** The identity provider a server names, for the user to accept before signing in. */
+export interface XnatProviderConfirmation {
+  /** The server URL (the RFC 9728 resource). */
+  server: string;
+  serverHost: string;
+  /** The provider's issuer URL; send it back as `confirmedProvider`. */
+  provider: string;
+  providerHost: string;
+  /** Set when this server signed in through a different provider before. */
+  previousProviderHost?: string;
 }
 
 export interface XnatLoginOptions {
   /** Skip browser sign-in and open XNAT's login window. */
   useLoginWindow?: boolean;
+  /** The issuer the user accepted for this server (from `confirmProvider`). */
+  confirmedProvider?: string;
 }
 
 /** Sent while browser sign-in waits for the user. */

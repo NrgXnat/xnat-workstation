@@ -12,7 +12,28 @@ import type {
   XnatConnectionInfo,
   XnatLoginOptions,
   XnatLoginProgress,
+  XnatProviderConfirmation,
 } from '@shared/types/xnat';
+import { showConfirmDialog } from './dialogStore';
+
+/**
+ * Ask before signing in through an identity provider the user has not accepted for this server
+ * (docs/authentication.md, "Confirming the identity provider").
+ */
+export function confirmSignInProvider(c: XnatProviderConfirmation): Promise<boolean> {
+  if (c.previousProviderHost) {
+    return showConfirmDialog({
+      title: `${c.serverHost} now signs in through ${c.providerHost}`,
+      message: `Last time, ${c.serverHost} signed in through ${c.previousProviderHost}. Continue only if you know the server changed how it signs in: a different sign-in provider can also mean this is not the server you think it is.`,
+      confirmLabel: 'Sign in',
+    });
+  }
+  return showConfirmDialog({
+    title: `Sign in to ${c.serverHost} through ${c.providerHost}?`,
+    message: `${c.serverHost} signs in through ${c.providerHost}, which is not part of its own domain. Continue only if you expected this server to sign in this way.`,
+    confirmLabel: 'Sign in',
+  });
+}
 
 interface ConnectionStore {
   // ─── State ──────────────────────────────────────────────────
@@ -37,7 +58,7 @@ interface ConnectionStore {
   _setLoginProgress: (progress: XnatLoginProgress) => void;
 }
 
-export const useConnectionStore = create<ConnectionStore>((set) => ({
+export const useConnectionStore = create<ConnectionStore>((set, get) => ({
   status: 'disconnected',
   connection: null,
   error: null,
@@ -50,6 +71,14 @@ export const useConnectionStore = create<ConnectionStore>((set) => ({
 
     try {
       const result = await window.electronAPI.xnat.browserLogin(serverUrl, options);
+
+      if (result.confirmProvider) {
+        if (await confirmSignInProvider(result.confirmProvider)) {
+          return get().browserLogin(serverUrl, { ...options, confirmedProvider: result.confirmProvider.provider });
+        }
+        set({ status: 'disconnected', error: null, connection: null, loginHost: null, signingInTo: null });
+        return false;
+      }
 
       if (result.success && result.connection) {
         set({
