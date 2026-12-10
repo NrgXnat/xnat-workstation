@@ -122,6 +122,9 @@ jobs:
       - name: Run offline E2E
         env:
           DCIODVFY_BIN: /usr/bin/dciodvfy
+          # Software rendering is several times slower than a GPU: the longest specs (region
+          # competition: ~1.8 min on a 4-core machine) would otherwise end at the 2-minute limit.
+          E2E_TEST_TIMEOUT_MS: '300000'
           E2E_ELECTRON_ARGS: >-
             --use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader
             --ignore-gpu-blocklist --enable-unsafe-webgpu --use-webgpu-adapter=swiftshader

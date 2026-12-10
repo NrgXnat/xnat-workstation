@@ -52,8 +52,10 @@ export default defineConfig({
     { name: 'auth', testDir: './e2e/specs/auth', dependencies: ['smoke'] },
   ],
 
-  /* Generous timeouts for network-dependent DICOM loading */
-  timeout: 120_000,
+  /* Generous timeouts for network-dependent DICOM loading. E2E_TEST_TIMEOUT_MS raises it where
+   * everything renders in software (CI's GPU-less runners: e2e.yml), which is several times
+   * slower; a test that hangs still fails, only later. */
+  timeout: Number(process.env.E2E_TEST_TIMEOUT_MS) || 120_000,
   expect: { timeout: 30_000 },
 
   /* No retries against a live server — flaky retries mask real issues */
