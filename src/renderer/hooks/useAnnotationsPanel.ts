@@ -22,6 +22,8 @@ import { useSegmentationManagerStore } from '../stores/segmentationManagerStore'
 import { useAnnotationStore } from '../stores/annotationStore';
 import { useAnnotationSelectionStore } from '../stores/annotationSelectionStore';
 import { useViewerStore } from '../stores/viewerStore';
+import { useUnifiedLayoutStore } from '../stores/unifiedLayoutStore';
+import { panelSourcesOf } from '../lib/app/layoutPanels';
 import { useTransportStore } from '../stores/transportStore';
 import { useApprovalStore } from '../stores/approvalStore';
 import { useConnectionStore } from '../stores/connectionStore';
@@ -688,10 +690,16 @@ export function useAnnotationsPanel(activeViewportId: string, sourceImageIds: st
   // Read at render time from Cornerstone state rather than a store: attachment and frame
   // of reference live in Cornerstone, and the panel re-renders on its events already.
 
+  // The layout decides which viewports exist; the cross-panel pill counts only those, so
+  // the panel must re-render when it changes (closing viewports fires no panel event).
+  const unifiedLayout = useUnifiedLayoutStore((s) => s.layout);
+  // Counted against the viewports the CURRENT layout mounts (`unifiedLayout` re-renders
+  // this on a layout change): a closed viewport is not "another panel" it renders on.
+  const mounted = new Set(panelSourcesOf(unifiedLayout).keys());
   /** Viewports OTHER than the focused one that this container renders on. */
   const crossPanelCount = (containerId: string): number | undefined => {
     try {
-      const others = viewportIdsForContainer(containerId).filter((id) => id !== activeViewportId);
+      const others = viewportIdsForContainer(containerId).filter((id) => id !== activeViewportId && mounted.has(id));
       return others.length > 0 ? others.length : undefined;
     } catch {
       return undefined;

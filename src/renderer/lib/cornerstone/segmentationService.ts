@@ -2737,11 +2737,13 @@ export const segmentationService = {
    * scan switching. Now segmentation objects are preserved so they can be
    * reattached by SegmentationManager when the user switches back.
    */
-  removeSegmentationsFromViewport(viewportId: string): void {
+  removeSegmentationsFromViewport(viewportId: string, options: { suppressDirtyMs?: number } = {}): void {
     // Representation removals can trigger async SEGMENTATION_DATA_MODIFIED events
     // after this method returns. Keep dirty tracking suppressed briefly so scan
     // navigation doesn't create false unsaved changes / autosave attempts.
-    setDirtyTrackingSuppressedFor(1500);
+    // A viewport being CLOSED (layout change) passes 0: the suppression window is global,
+    // so 1.5 s of it would leave a stroke painted on a remaining viewport unflagged.
+    setDirtyTrackingSuppressedFor(options.suppressDirtyMs ?? 1500);
     this.runWithDirtyTrackingSuppressed(() => {
       try {
         const allSegmentations = csSegmentation.state.getSegmentations();
