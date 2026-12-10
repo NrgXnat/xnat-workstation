@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const m = vi.hoisted(() => ({
   viewportIdsForContainer: vi.fn((_id: string): string[] => []),
   isContainerNativeToViewport: vi.fn((_id: string, _vp: string): boolean | null => null),
+  nativeViewportIds: vi.fn((_id: string, _candidates: string[]): string[] | null => null),
   flushContainerSave: vi.fn(async (_id: string) => {}),
   getContainerSaveState: vi.fn((_id: string) => ({ dirty: false, inFlight: false })),
   removeSegmentation: vi.fn(),
@@ -11,6 +12,7 @@ const m = vi.hoisted(() => ({
 vi.mock('../../cornerstone/unifiedSegService', () => ({
   viewportIdsForContainer: (id: string) => m.viewportIdsForContainer(id),
   isContainerNativeToViewport: (id: string, vp: string) => m.isContainerNativeToViewport(id, vp),
+  nativeViewportIds: (id: string, candidates: string[]) => m.nativeViewportIds(id, candidates),
 }));
 vi.mock('../../cornerstone/segmentationService', () => ({
   segmentationService: {
@@ -48,6 +50,7 @@ beforeEach(() => {
   Object.values(m).forEach((fn) => fn.mockClear());
   m.getContainerSaveState.mockImplementation(() => ({ dirty: false, inFlight: false }));
   m.isContainerNativeToViewport.mockImplementation(() => null);
+  m.nativeViewportIds.mockImplementation(() => null);
   useLeavePromptStore.setState({ request: null, busy: false, error: null });
   useAnnotationStore.setState({ srContainers: [] } as never);
 });
@@ -201,6 +204,47 @@ describe('guardLoad — containers the attachment check cannot see', () => {
     useSegmentationManagerStore.setState({ dirtySegIds: {} });
     expect(await guardLoad(load)).toBe('proceed');
     expect(useLeavePromptStore.getState().request).toBeNull();
+    expect(m.removeSegmentation).toHaveBeenCalledWith('sr:1');
+  });
+});
+
+/**
+ * A Measurement is shown on the viewports displaying the scan it was drawn on — not
+ * "the viewport being loaded into". Assuming the latter prompted about a Measurement on
+ * panel_0 when the same series was opened in panel_1, and would silently unload a clean
+ * one from panel_0 on any load into another viewport.
+ */
+describe('guardLoad — where a Measurement is really shown', () => {
+  const intoPanel1 = { viewportId: 'panel_1', toSessionId: 'S1', fromSessionId: 'S1' };
+
+  it('does not prompt for a dirty Measurement on panel_0 when loading into panel_1', async () => {
+    seed([]);
+    useAnnotationStore.setState({ srContainers: [{ id: 'sr:1', label: 'Measurement 1', sessionId: 'S1' }] } as never);
+    useSegmentationManagerStore.setState({ dirtySegIds: { 'sr:1': true } });
+    m.nativeViewportIds.mockImplementation((id) => (id === 'sr:1' ? ['panel_0'] : null));
+    expect(await guardLoad(intoPanel1)).toBe('proceed');
+    expect(useLeavePromptStore.getState().request).toBeNull();
+    expect(m.removeSegmentation).not.toHaveBeenCalled();
+  });
+
+  it('does not unload a clean Measurement on panel_0 when loading into panel_1', async () => {
+    seed([]);
+    useAnnotationStore.setState({ srContainers: [{ id: 'sr:1', label: 'Measurement 1', sessionId: 'S1' }] } as never);
+    useSegmentationManagerStore.setState({ dirtySegIds: {} });
+    m.nativeViewportIds.mockImplementation(() => ['panel_0']);
+    expect(await guardLoad(intoPanel1)).toBe('proceed');
+    expect(m.removeSegmentation).not.toHaveBeenCalled();
+  });
+
+  it('still prompts when the Measurement is shown only on the viewport being replaced', async () => {
+    seed([]);
+    useAnnotationStore.setState({ srContainers: [{ id: 'sr:1', label: 'Measurement 1', sessionId: 'S1' }] } as never);
+    useSegmentationManagerStore.setState({ dirtySegIds: { 'sr:1': true } });
+    m.nativeViewportIds.mockImplementation(() => ['panel_1']);
+    const p = guardLoad(intoPanel1);
+    await vi.waitFor(() => expect(useLeavePromptStore.getState().request).not.toBeNull());
+    useLeavePromptStore.getState().choose('discard');
+    expect(await p).toBe('proceed');
     expect(m.removeSegmentation).toHaveBeenCalledWith('sr:1');
   });
 });

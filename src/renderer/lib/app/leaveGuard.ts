@@ -24,7 +24,7 @@ import {
   type OrphanDecision,
   type PendingViewportLoad,
 } from '../annotations/sessionLifecycle';
-import { viewportIdsForContainer, isContainerNativeToViewport } from '../cornerstone/unifiedSegService';
+import { viewportIdsForContainer, isContainerNativeToViewport, nativeViewportIds } from '../cornerstone/unifiedSegService';
 import { segmentationService } from '../cornerstone/segmentationService';
 import { segmentationManager } from '../segmentation/segmentationManagerSingleton';
 import { useSegmentationStore } from '../../stores/segmentationStore';
@@ -32,6 +32,7 @@ import { useAnnotationStore } from '../../stores/annotationStore';
 import { useSegmentationManagerStore } from '../../stores/segmentationManagerStore';
 import { useViewerStore } from '../../stores/viewerStore';
 import { requestLeaveDecision } from '../../stores/leavePromptStore';
+import { mountedViewportIds } from './layoutPanels';
 
 /**
  * Every loaded container, with the viewports it currently renders on.
@@ -74,6 +75,22 @@ export function attachedContainers(
     }
   };
 
+  // A Measurement is shown on every viewport displaying the scan it was drawn on (its
+  // members' images, or — while it is still empty — the viewport it was created on).
+  // Only when that cannot be resolved does it fall back to "the viewport being
+  // replaced", which used to be assumed always: that prompted about a Measurement on
+  // panel_0 when its scan was merely opened in panel_1 as well, and would unload a clean
+  // one from panel_0 on any load into another viewport.
+  const srViewportsFor = (containerId: string): string[] => {
+    let ids: string[] | null = null;
+    try {
+      ids = nativeViewportIds(containerId, mountedViewportIds());
+    } catch {
+      ids = null;
+    }
+    return ids ?? replacingIds;
+  };
+
   const fromSegmentations = segmentations.map((seg) => ({
     containerId: seg.segmentationId,
     // A container with no XNAT origin was never saved, so it belongs to whatever session
@@ -92,7 +109,7 @@ export function attachedContainers(
     containerId: c.id,
     sessionId: c.sessionId ?? fallbackSessionId,
     dirty: !!dirtySegIds[c.id],
-    viewportIds: replacingIds,
+    viewportIds: srViewportsFor(c.id),
     label: c.label,
   }));
 
