@@ -8,7 +8,7 @@
  *   (Ctrl or ⌘ + C/V/Z/Shift+Z; text fields keep their native editing)
  * - Arrow keys + PageUp/Down for slice navigation (standard DICOM viewer)
  * - Numbers 1-4 for layout switching
- * - Ctrl+1..5 for W/L presets (avoids conflict with layout keys)
+ * - Ctrl+1..5 for W/L presets of the active scan's modality (avoids conflict with layout keys)
  */
 import type { HotkeyMap } from '@shared/types/hotkeys';
 
@@ -83,9 +83,12 @@ export const DEFAULT_HOTKEY_MAP: HotkeyMap = {
   'edit.delete': [{ key: 'Delete' }, { key: 'Backspace' }],
 
   // ─── W/L Presets (Ctrl+number) ──────────────────────────────
-  'preset.wl.0': [{ key: '1', modifiers: { ctrl: true } }], // CT Soft Tissue
-  'preset.wl.1': [{ key: '2', modifiers: { ctrl: true } }], // CT Lung
-  'preset.wl.2': [{ key: '3', modifiers: { ctrl: true } }], // CT Bone
-  'preset.wl.3': [{ key: '4', modifiers: { ctrl: true } }], // CT Brain
-  'preset.wl.4': [{ key: '5', modifiers: { ctrl: true } }], // CT Abdomen
+  // The N-th preset of the active scan's modality (presetsForModality — the toolbar W/L
+  // menu's list): CT Soft Tissue · Lung · Bone · Brain · Abdomen; MR Default · Brain ·
+  // T2 / Fluid · Spine; PT Default · Hot. Past the end of a modality's list: nothing.
+  'preset.wl.0': [{ key: '1', modifiers: { ctrl: true } }],
+  'preset.wl.1': [{ key: '2', modifiers: { ctrl: true } }],
+  'preset.wl.2': [{ key: '3', modifiers: { ctrl: true } }],
+  'preset.wl.3': [{ key: '4', modifiers: { ctrl: true } }],
+  'preset.wl.4': [{ key: '5', modifiers: { ctrl: true } }],
 };

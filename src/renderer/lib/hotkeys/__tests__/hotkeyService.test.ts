@@ -27,6 +27,7 @@ const viewerState = {
   toggleCine: vi.fn(),
   setActiveViewport: vi.fn(),
   applyWLPreset: vi.fn(),
+  panelImageIdsMap: {} as Record<string, string[]>,
   _requestImageIndex: vi.fn((panelId: string, index: number) => {
     const panel = viewerState.viewports[panelId];
     if (panel) panel.requestedImageIndex = index;
@@ -65,6 +66,9 @@ const segmentationServiceMock = {
   deleteSelectedContourComponents: vi.fn(),
 };
 
+// The modality of the active viewport's scan (W/L presets follow it, as the toolbar does).
+const activeModalityMock = { modalityOfPanel: vi.fn((): string | undefined => undefined) };
+
 let hotkeyService: (typeof import('../hotkeyService'))['hotkeyService'];
 
 beforeAll(async () => {
@@ -81,6 +85,7 @@ beforeAll(async () => {
   vi.doMock('../../cornerstone/viewportService', () => ({ viewportService: viewportServiceMock }));
   vi.doMock('../../cornerstone/segmentationService', () => ({ segmentationService: segmentationServiceMock }));
   vi.doMock('../../cornerstone/unifiedToolService', () => ({ unifiedToolService: unifiedToolServiceMock }));
+  vi.doMock('../../cornerstone/activeModality', () => activeModalityMock);
 
   ({ hotkeyService } = await import('../hotkeyService'));
   // The dynamic import pulls the Cornerstone service graph; 10s is not enough headroom
@@ -442,6 +447,32 @@ describe('hotkeyService', () => {
     expect(segmentationServiceMock.undo).toHaveBeenCalledTimes(2);
     expect(segmentationServiceMock.pasteCopiedContourAnnotationToActiveSlice).toHaveBeenCalledTimes(1);
     expect(inField.defaultPrevented).toBe(false);
+  });
+
+  it('Ctrl+number applies the window preset of the active scan\'s modality, never a CT one in its place', () => {
+    hotkeyService.setHotkeyMap({
+      'preset.wl.1': [{ key: '2', modifiers: { ctrl: true } }],
+      'preset.wl.4': [{ key: '5', modifiers: { ctrl: true } }],
+    });
+    hotkeyService.install();
+
+    activeModalityMock.modalityOfPanel.mockReturnValue('MR');
+    const mr = dispatchKey({ key: '2', ctrl: true });
+    expect(viewerState.applyWLPreset).toHaveBeenCalledTimes(1);
+    expect(viewerState.applyWLPreset).toHaveBeenCalledWith(expect.objectContaining({ window: 600, level: 300 }));
+    expect(mr.defaultPrevented).toBe(true);
+
+    // PT has two presets: Ctrl+5 has none to apply — nothing happens (no CT Abdomen).
+    activeModalityMock.modalityOfPanel.mockReturnValue('PT');
+    const pt = dispatchKey({ key: '5', ctrl: true });
+    expect(viewerState.applyWLPreset).toHaveBeenCalledTimes(1);
+    expect(pt.defaultPrevented).toBe(false);
+
+    // Unknown modality (metadata not there yet): the CT set, as the toolbar menu.
+    activeModalityMock.modalityOfPanel.mockReturnValue(undefined);
+    dispatchKey({ key: '2', ctrl: true });
+    expect(viewerState.applyWLPreset).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'Lung' }));
+    activeModalityMock.modalityOfPanel.mockReturnValue(undefined);
   });
 
   it('handles stack slice navigation via viewportService', () => {

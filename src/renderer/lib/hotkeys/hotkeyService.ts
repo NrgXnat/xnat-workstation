@@ -12,7 +12,7 @@
  */
 import type { HotkeyAction, HotkeyBinding, HotkeyMap } from '@shared/types/hotkeys';
 import { useFinderStore } from '../../stores/finderStore';
-import { CONTOUR_FILL_MODE_LABEL, CONTOUR_FILL_MODES, CONTOUR_FILL_TOOLNAME, contourFillModeOf, ToolName, WL_PRESETS, panelId as makePanelId } from '@shared/types/viewer';
+import { CONTOUR_FILL_MODE_LABEL, CONTOUR_FILL_MODES, CONTOUR_FILL_TOOLNAME, contourFillModeOf, ToolName, presetsForModality, panelId as makePanelId } from '@shared/types/viewer';
 import { getContourToolSettings, setContourFillMode } from '../cornerstone/tools/contourToolSettings';
 import type { LayoutType } from '@shared/types/viewer';
 import { DEFAULT_HOTKEY_MAP } from './defaultHotkeyMap';
@@ -30,6 +30,7 @@ import { viewportService } from '../cornerstone/viewportService';
 import { segmentationService } from '../cornerstone/segmentationService';
 import { unifiedSegService } from '../cornerstone/unifiedSegService';
 import { unifiedToolService } from '../cornerstone/unifiedToolService';
+import { modalityOfPanel } from '../cornerstone/activeModality';
 
 // ─── Reverse Lookup Table ─────────────────────────────────────────
 
@@ -367,12 +368,15 @@ function dispatchActionInner(action: HotkeyAction): boolean {
     case 'preset.wl.2':
     case 'preset.wl.3':
     case 'preset.wl.4': {
+      // The N-th preset of the active scan's modality — the same list the toolbar's W/L
+      // menu shows (CT when the modality is unknown). A modality with fewer presets has
+      // none at this index: do nothing, never a CT preset in its place.
       const index = parseInt(action.split('.')[2], 10);
-      const preset = WL_PRESETS[index];
-      if (preset) {
-        viewerState.applyWLPreset(preset);
-        viewerState.setActiveTool(ToolName.WindowLevel);
-      }
+      const modality = modalityOfPanel(viewerState.panelImageIdsMap, viewerState.activeViewportId);
+      const preset = presetsForModality(modality)[index];
+      if (!preset) return false;
+      viewerState.applyWLPreset(preset);
+      viewerState.setActiveTool(ToolName.WindowLevel);
       return true;
     }
 
