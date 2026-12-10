@@ -3,8 +3,11 @@
 First drafted 2026-10-28 against `main` @ `61cce82`. **Revised 2026-10-30** against `main` @
 `d910d97` (package version `0.6.1`): adds the move to the NrgXnat GitHub organisation
 (Workstream D), takes in the 24 commits merged since the first draft (§0.1), and adds guidance
-on which baseline facts to change before the release (§0.3).
-Status: **draft for review**. Nothing in here has been executed yet.
+on which baseline facts to change before the release (§0.3). **Revised 2026-12-10** against
+`main` @ `3677bbd`, after **0.7.0 was released** from the personal repository (2026-11-25):
+progress so far is in "Status" below, and §0.1b lists what 0.7.0 added.
+Status: **in progress**. The release gate's tooling and repository rules exist and were used
+for 0.7.0; testing, review and documentation are partly started; the move (D) has not begun.
 
 This plan gets the app from "feature-complete on `main`" to a release we can hand to image
 reviewers and annotators who have never used it, published from the NrgXnat organisation with
@@ -23,9 +26,38 @@ account and moving it later means doing it twice and re-proving it.
 
 ---
 
+## Status at 2026-12-10
+
+| Item | State | Where |
+|---|---|---|
+| `main` PR-only (ruleset, required `Test and build` check, 0 approvals) | **Done** 2026-11-06 | CLAUDE.md (#109) |
+| Release gate: `npm run release:check` posts `release/e2e`, `release/live-e2e`, `release/edition` statuses; `release.yml` refuses a commit without them, then waits for sign-off on the `release` environment | **Done** (#110) and **used for 0.7.0**: statuses on `2d8fc61` and `3677bbd`, all green on darwin-arm64 | `scripts/release-check.mjs`, `release.yml` |
+| 0.7.0 released (all three platforms, signed) | **Done** 2026-11-25. The tag run's macOS job failed on `macos-26`; #120 pinned `macos-15` and a manual publish run from `3677bbd` filled in the release (app code identical to the tag; only `release.yml` differs) | GitHub release v0.7.0 |
+| Test-suite cleanup (another agent's plan: stable selectors, CI tiers, change classifier, signals suite) | Partly merged (#106–#108, #111). **#112 and #113 open since 2026-11-06, both behind `main`** — finish or close them before the move (D.1.5) | PRs #112, #113 |
+| Security review, first pass (main process, IPC, preload, module sandbox, extension host) | **Done** 2026-11-06. Findings are kept **private** (the repo is public). Fixes for the top five are on branch `claude/security-fixes`, **not merged — 0.7.0 shipped without them** | branch `claude/security-fixes`; ledger held privately |
+| Security review of 0.7.0's new surfaces (link opening, browser sign-in) | **In progress** 2026-12-10 | private |
+| User guide | Chapters 1–4 + glossary drafted, unverified in the app; README landing page and `docs/releasing.md` drafted. **Chapters 3–4 predate browser sign-in and links** and need both | branch `claude/user-guide-draft` (no PR) |
+| Manual test scripts, traceability matrix, G1–G13, code review partitions, `docs/` reorganisation, CHANGELOG/SECURITY/CONTRIBUTING/CODEOWNERS | Not started | — |
+| Move to NrgXnat (D) | Not started; waits for the test-suite work to settle (user, 2026-11-06). **Each release from the personal repo adds installs whose update feed must survive the move** (§D.5) | — |
+
+**Next, in order** (each independent of D, so none waits on the move):
+
+1. Merge the security fixes (rebased on 0.7.0) and ship them as **0.7.1** through the release
+   gate — 0.7.0 users have the issues the fixes close.
+2. Finish the security review of the 0.7.0 surfaces; fix what it confirms, in the same 0.7.1
+   if small.
+3. Land or close #112/#113, so the test suite is stable before G1 (E2E in CI) and the move.
+4. User guide: update chapters 3–4 for browser sign-in and links, verify chapters 1–4 in the
+   running app, then chapters 5–9 (§C.2) with the screenshot script (§C.4).
+5. MTS for C2 and C23 first (new in 0.7.0, least covered), then the rest (§A.2).
+6. Workstream D once 3 is done.
+
+---
+
 ## 0. Where we start (baseline facts)
 
-Checked against `main` @ `d910d97`:
+Checked against `main` @ `d910d97` (2026-10-30). Facts that have since changed are marked
+**[2026-12-10]**:
 
 - **Automated tests exist in bulk.** 181 Vitest files (unit + Cornerstone service integration;
   1,489 unit tests at the last count in a commit message) and 163 Playwright E2E specs in
@@ -42,8 +74,10 @@ Checked against `main` @ `d910d97`:
 - **The XNAT write path is only tested against a mock.** The transport specs (SEG/RTSTRUCT/SR
   save, autosave, conflict) run against `mockXnatApi.ts`. Real uploads, overwrite, version
   conflicts against a real server, and session expiry mid-save have no automated coverage.
-- **Work is committed directly to `main`.** CI runs after the push, not before it (CLAUDE.md,
-  Repository). There is no branch protection, review requirement or CODEOWNERS.
+- ~~**Work is committed directly to `main`.**~~ **[2026-12-10]** `main` is PR-only behind a
+  ruleset requiring `Test and build` (#109). Still no review requirement or CODEOWNERS.
+- **[2026-12-10]** 164 E2E specs (a new `links/` topic); 189 unit-test files. The released app is
+  **0.7.0**; SDK still 0.6.0.
 - **The repository lives under a personal account** (`danielmarcus/xnat-workstation`), and five
   places hard-code that owner (§D.2), including the auto-update feed of every installed copy and
   the npm package metadata.
@@ -80,6 +114,17 @@ Checked against `main` @ `d910d97`:
 | SegWorks parity complete; the worklist leaves this repo and becomes a private extension; CLAUDE.md records that proprietary extensions never go in this public repo | `2373fef` | §B.4 adds a check that no proprietary plan or code has crept in before the repo moves to a wider-audience org |
 | CLAUDE.md Known gaps cleared | in `d910d97` | Drift item from the first draft is resolved |
 
+### 0.1b What 0.7.0 added (2026-11-06 → 2026-11-25)
+
+| Change | PRs | Effect on this plan |
+|---|---|---|
+| E2E specs select by test ID / role and accessible name, not tooltips or classes | #111 | Generated screenshots (§C.4) and new specs use the same selectors |
+| **Open a session from an `xnat-workstation://` link** (scheme registered per platform; single-instance lock; asks before a new server or a server switch) | #114, #117 | New component **C23**; new security surface; user guide ch. 4 |
+| **Sign in through the system browser** (OAuth 2.0 + PKCE, RFC 9728 discovery, bearer token, refresh token encrypted at rest); the login window stays the fallback | #116, #117 | C2 gains cases C2-11…C2-15; security surface; user guide ch. 3; the test XNAT should run the openid-auth-plugin (§A.1) |
+| A session's SEG downloads once; overlays no longer give up after 15 s | #115, #117 | C13 timing cases on a slow link |
+| Release: macOS built on `macos-15`; a manual publish run can complete a release | #120 | §D.6 dry run must cover a manual publish |
+| Release notes now live in the GitHub release body | v0.7.0 | `CHANGELOG.md` (§0.3) can start from them |
+
 ### 0.2 Release criteria (the gate)
 
 The release candidate (RC) ships only when all of the following are true on the RC commit:
@@ -112,7 +157,7 @@ Each of these makes the release slower, riskier or harder to hand over if left a
 | Fact today | Change to | Why | When |
 |---|---|---|---|
 | Repo under a personal account | Transfer to NrgXnat (Workstream D) | Release artifacts, update feed and npm provenance all name the repo; changing them after users install 1.0 means a second migration for every install | Week 1, before any other CI or release change |
-| Commits go straight to `main`; CI runs after the push | Protect `main` in the new org: PRs required, the CI job (and, once stable, E2E) required, linear history or merge commits per NRG convention, no force-push. Cut `release/1.0` at RC1; only fixes go there, each also merged to `main` | During a test cycle every push to `main` invalidates manual results already recorded; a release branch freezes what testers are testing | Rules on transfer day; branch at RC1 |
+| ~~Commits go straight to `main`~~ — **half done**: `main` is PR-only in the personal repo (#109); recreate the ruleset after the move | Protect `main` in the new org: PRs required, the CI job (and, once stable, E2E) required, linear history or merge commits per NRG convention, no force-push. Cut `release/1.0` at RC1; only fixes go there, each also merged to `main` | During a test cycle every push to `main` invalidates manual results already recorded; a release branch freezes what testers are testing | Rules on transfer day; branch at RC1 |
 | One author, no CODEOWNERS | Add `CODEOWNERS` naming at least two NRG maintainers; require one review | An org-owned public repo with a bus factor of one is a support risk the org inherits; review is also where §B findings get applied | Transfer day |
 | E2E not in CI | Offline E2E job on every PR (Linux, `xvfb`); nightly macOS + Windows. The live suite stays local (no credentials in CI) | Today an E2E-only regression can merge green; 163 specs only help if they run | Week 1 non-blocking, required by RC1 |
 | ~~Live suite runs against production CNDA~~ — **done**: a test XNAT exists and the live suite runs locally only | Check the server against §A.1's data and account list; point `.env.e2e` at it, not CNDA; CNDA only for a read-only smoke by a person before release | Live tests that write (G2) cannot run on production; traces and screenshots from a CNDA run contain real PHI | Now |
@@ -120,7 +165,7 @@ Each of these makes the release slower, riskier or harder to hand over if left a
 | README stale; user docs absent | Rewrite README as a short landing page that points to the user guide and developer docs | The README is the first thing NrgXnat visitors see | Week 3 |
 | `docs/` flat, live docs mixed with finished proposals | `docs/user-guide/` (annotators), `docs/developer/` (building, modules, extensions, editions, architecture), `docs/archive/` (finished proposals, reviews, parity plans); fix links | Readers in a wider org cannot tell which document is current; the SDK README and authoring guide link into `docs/` and must stay stable | Week 3, in one commit, with a link check |
 | Extension API 0.x on npm (an extension must match the minor exactly) | Decide whether app 1.0 ships extension API 1.0 (semver: compatible across minors) or stays 0.x and says so in the guide | A "1.0" app with a 0.x API invites extension authors to assume stability they don't have, or locks the API before its first real consumer (the worklist) has used it | Decision before RC1 (§5) |
-| App version 0.6.1; no CHANGELOG | Pick the release number (§5), add `CHANGELOG.md`, tag from the NrgXnat repo | Users and the update feed see the number; the changelog is what release notes are built from | RC1 |
+| App version 0.7.0 (was 0.6.1); no CHANGELOG — release notes are in the GitHub release bodies | Pick the release number (§5), add `CHANGELOG.md`, tag from the NrgXnat repo | Users and the update feed see the number; the changelog is what release notes are built from | RC1 |
 | Example signing keys and a throwaway licence key pair in the repo (`extensions/examples/session-notes`, `docs/extension-authoring-example`) | Keep, but confirm in §B that each is labelled throwaway and that no production edition trusts it (`trustedKeys: []` in `edition.config.json`) | A public org repo is copied; a key that looks real will be reused | §B partition 2 |
 
 ---
@@ -133,7 +178,7 @@ test titles (`test('C9-04 …')`), findings and doc cross-references.
 | ID | Component | Main code | Existing E2E coverage |
 |---|---|---|---|
 | C1 | Install, launch, update, editions, packaging integrity | `src/main/index.ts`, `src/main/updater/`, `electron-builder.config.js`, `edition.config.json`, `scripts/build-edition.mjs` | `smoke/`, `packaging/`, `npm run test:edition` |
-| C2 | Authentication and session | `src/main/xnat/`, `src/main/ipc/authHandlers.ts`, `LoginForm` | `auth/login` (live) |
+| C2 | Authentication and session (login window; browser sign-in with OAuth/PKCE and refresh) | `src/main/xnat/` (`sessionManager`, `oidcDiscovery`, `oidcLogin`, `oidcSession`, `browserLogin`), `src/main/ipc/authHandlers.ts`, `LoginForm` | `auth/login` (live); unit tests for discovery/login/session |
 | C3 | XNAT browser, bookmarks, hanging protocols | `XnatBrowser`, `BookmarksDropdown`, `hangingProtocolService` | `auth/xnat-browser-navigation` (live) |
 | C4 | Local DICOM import | `lib/dicom/`, `local-fixture` | `viewport/local-*` |
 | C5 | Image display and navigation | `Viewport`, `ViewportOverlay`, `ViewportScrollbar`, `ViewportHoverProbe`, `ViewportRuler`, `ViewportTimeScrubber`, `DicomHeaderPanel`, `Toolbar` | `viewport/` (most) |
@@ -153,6 +198,7 @@ test titles (`test('C9-04 …')`), findings and doc cross-references.
 | C19 | DICOM conformance and interoperability | `dicomExportHelpers`, `dicomValidation`, `rtStructService`, `segmentationService` | `test:dicom:compliance` (unit), `seg-export-roundtrip` |
 | C20 | Performance, memory, stability | — | `playwright.perf.config.ts`, `docs/perf-baseline.md` |
 | C21 | Extension host (load, slots, commands/keys, XNAT/state/annotations APIs, storage, licensing gate, fingerprints) | `src/main/extensions/`, `src/main/ipc/extensionHandlers.ts`, `src/renderer/lib/extensions/`, `ExtensionsSection` | `extensions/` (6 specs), `auth/extension-xnat` (live) |
+| C23 | Opening a session from an `xnat-workstation://` link | `src/main/openLink.ts`, `src/shared/openLink.ts`, renderer link handling, `build/installer.nsh`, electron-builder `protocols`, `docs/open-from-link.md` | `links/open-from-link` |
 | C22 | Extension SDK and authoring guide | `packages/extension-api/`, `src/shared/extensions/`, `docs/extension-authoring*`, `publish-sdk.yml` | `npm run test:extension-guide` |
 
 ---
@@ -244,6 +290,15 @@ The cases below are the minimum set; script authors expand steps into the format
 - C2-09 Session expiry **during a save** (C13 interaction).
 - C2-10 Logout: images, annotations and caches from the previous user are gone; extensions get
   `signedOut`; a different user logs in cleanly.
+- C2-11 Browser sign-in on a server that publishes the protected-resource document: the system
+  browser opens, SSO / password manager / passkey work, the app comes forward signed in.
+- C2-12 Browser sign-in cancelled or the browser tab closed: the app says so and the login window
+  path still works.
+- C2-13 A server without the document (or with a broken one) gets the login window, unchanged.
+- C2-14 Relaunch after a browser sign-in: the session resumes from the stored refresh token
+  without a browser trip; revoke the token at the IdP → the user is asked to sign in again,
+  open annotations kept.
+- C2-15 Token expiry mid-load and mid-save (C13): refreshed silently, nothing lost.
 
 **C3 — XNAT browser**
 - C3-01 Projects → subjects → sessions → scans; counts and labels match the XNAT web UI.
@@ -412,6 +467,20 @@ open-source edition ships none)
 - C21-07 Fingerprints: change one file of a bundled extension in an unpacked build → "Changed
   after the edition was built"; an unknown extension folder → "Not part of this edition".
 
+**C23 — Opening from a link** 🖥 (the scheme is registered differently on each platform)
+- C23-01 After install, a link in a browser page opens the app (launching it if closed) and the
+  session; with `scan=`, that scan shows first.
+- C23-02 Not signed in: sign-in starts with the server prefilled; the session opens after it.
+  Cancel → "Don't open it" drops the link; signing in after 10 minutes does not open it.
+- C23-03 A server never connected to: the app asks first, naming the server; Cancel does nothing.
+- C23-04 Signed in to another server: the app asks before switching; unsaved annotations get the
+  Save Draft / Discard prompt.
+- C23-05 Malformed links (bad characters, `http` to a non-loopback host, missing fields) are
+  ignored, with nothing shown or logged beyond a warning.
+- C23-06 Two editions or a dev build beside an installed copy: only one copy runs; a second
+  launch hands its link over and quits.
+- C23-07 Uninstall removes the scheme registration (Windows installer; Linux `.desktop`).
+
 **C22 — SDK and authoring guide** (developer audience)
 - C22-01 Follow `docs/extension-authoring.md` from an empty folder using the **published** npm
   package, not the repo: build, run, see the tab, licence it.
@@ -433,13 +502,14 @@ titles and file names against component areas, then correct by hand.
 | G3 | Session expiry | Live spec that invalidates the session mid-session and mid-save (C2-08/09). |
 | G4 | Interoperability | Slicer- and OHIF-written SEG/RTSTRUCT/SR fixtures in `test:dicom:compliance`; `dciodvfy` on every object the E2E specs write (extend `seg-export-roundtrip` to RTSTRUCT and SR). |
 | G5 | Recovery after crash | E2E that kills the Electron process mid-edit and relaunches on the same user-data dir (C14-01). |
-| G6 | Packaged app | Run `npm run test:edition` in `release.yml` on each platform before publishing (it already builds a test package with the inspector re-opened, checks fuses, integrity, modules and extensions). Add a small smoke subset to it. |
+| G6 | Packaged app | **Partly done**: `npm run release:check` runs `test:edition` before each release and `release.yml` refuses a commit without it (#110) — on one platform (the release owner's). Still to do: run `npm run test:edition` in `release.yml` on each platform before publishing (it already builds a test package with the inspector re-opened, checks fuses, integrity, modules and extensions). Add a small smoke subset to it. |
 | G7 | Settings persistence | One spec per Settings section: change → relaunch → assert (C17-01). |
 | G8 | Hotkey contract | Table-driven spec generated from `defaultHotkeyMap.ts` asserting each binding's effect, so the guide's shortcut table and the code cannot drift (C18-01). |
 | G9 | Export files | Assert written files (image dimensions, CSV columns, DICOM validity) for every `ExportDropdown` action (C15). |
 | G10 | Measurement accuracy | Known-geometry phantom: each measurement tool against analytic truth (C11-01). |
 | G11 | Visual baselines | Screenshot baselines for each panel state the user guide shows — doubles as the doc screenshot generator (§C.4). |
 | G12 | SDK and guide | `npm run test:extension-guide` in CI (nightly or on changes to `packages/`, `src/shared/extensions/`, `docs/extension-authoring*`), and an `npm publish --dry-run` of the SDK on every PR touching it. |
+| G14 | Links and browser sign-in, live | Live specs (local only): a link to the test server opens the session when signed in, and after a browser sign-in when not (driven against the test XNAT's IdP if it can be scripted; otherwise manual C2-11/C23-02 only). |
 | G13 | Threshold shapes | Effect specs for Circle Threshold on an oblique reformat and Smooth edges stability (C8-02, C9-11), if `roi-threshold-tools` and the operation sweep don't already assert them. |
 
 **Rules for every new spec** (CLAUDE.md, binding): watch it fail first and record the red run in
@@ -471,7 +541,7 @@ passes on re-run is root-caused before RC.
 | Tool | Used for | When |
 |---|---|---|
 | **`/code-review`** (Claude Code skill), `high` per area; `xhigh` for C13, C14, C19, C2, C21 | Correctness bugs in each component's code. Run per area (target = a path or the PR), so each review has focused context. `max` starts many reviewer agents and is the costliest — only if you decide the release warrants it. | Weeks 1–3 |
-| **`/security-review`** | Main process, IPC handlers, preload bridge, module sandbox and signatures, **extension host** (`xnat-extension://` scheme, IPC allow-list, XNAT path allow-list, storage, licence verification, fingerprints, fuses), auth/cookie handling, update channel, issue-report bundle. | Week 1 |
+| **`/security-review`** (first pass done 2026-11-06; 0.7.0 surfaces 2026-12-10; findings private) | Main process, IPC handlers, preload bridge, module sandbox and signatures, **extension host** (`xnat-extension://` scheme, IPC allow-list, XNAT path allow-list, storage, licence verification, fingerprints, fuses), auth/cookie handling, update channel, issue-report bundle. | Week 1 |
 | **`/simplify`** | Reuse, simplification and dead-weight cleanups after correctness fixes land. Quality only. | Week 3 |
 | **Claude multi-agent workflow** (only with explicit opt-in — it can spawn many agents and spend many tokens) | One reviewer per component in §1, each finding adversarially verified by a second agent before it enters the ledger. | Optional, replaces the per-area loop |
 | **Explore / general-purpose agents** | Inventory: unused exports and files, components imported nowhere (CLAUDE.md rule 5), TODO/FIXME/HACK sweep, docs that describe deleted code, every hard-coded repo/owner reference (§D.2), anything proprietary that must not be in a public org repo. | Week 1 |
@@ -687,14 +757,14 @@ About box / Help links once they exist, and `package.json` (add `repository`, `h
 
 ### D.5 Update-feed continuity (the step that affects users)
 
-Installed copies of 0.6.x check `danielmarcus/xnat-workstation` releases. After the transfer
+Installed copies of 0.6.x and 0.7.x (and any 0.7.1) check `danielmarcus/xnat-workstation` releases. After the transfer
 GitHub redirects that to NrgXnat, so they should find releases there — but this must be
 **proven**, not assumed:
 
 1. Publish a **bridge release** (the first NrgXnat release, built with the updated
    `electron-builder.config.js`) — can be an RC on a pre-release channel if the updater is
    configured to see one, or the release itself.
-2. On each platform, install 0.6.1 from the old release assets, launch, and confirm it updates to
+2. On each platform, install 0.7.x (the latest personal-repo release) and 0.6.1 from the old release assets, launch, and confirm it updates to
    the bridge release (C1-03). Confirm the updated app now checks NrgXnat directly.
 3. Keep releases that 0.6.x users might still update from **reachable** (don't delete old release
    assets) until telemetry or time says they have moved on.
@@ -716,7 +786,9 @@ GitHub redirects that to NrgXnat, so they should find releases there — but thi
 ## 2. Schedule
 
 Assumes one developer driving with Claude, plus a part-time tester/annotator and an NrgXnat org
-owner for a few hours in week 1.
+owner for a few hours in week 1. **[2026-12-10]** Week 1 starts when the move starts; the
+"Next, in order" list under Status (0.7.1 security release, #112/#113, guide ch. 1–4, C2/C23
+scripts) comes before it.
 
 | Week | D — Move | A — Testing | B — Review | C — Docs |
 |---|---|---|---|---|
@@ -754,7 +826,9 @@ owner for a few hours in week 1.
 1. **NrgXnat setup**: repo name (`xnat-workstation` assumed), owning team(s), who the second
    CODEOWNER is, merge style (merge commits vs squash), and who at NRG owns the Apple/DigiCert
    signing identities going forward — are they personal, WashU, or NRG?
-2. **Release number**: 1.0.0, or a 0.x public beta first.
+2. **Release number**: 1.0.0, or a 0.x public beta first. **[2026-12-10]** 0.7.0 is out from the
+   personal repo; a 0.7.1 security release is proposed next. Suggest the first NrgXnat release
+   be the bridge release (§D.5) — 0.8.0 or 1.0.0.
 3. **Extension API version at release**: freeze at 1.0 with the app, or stay 0.x (and say so).
 4. **Release scope**: anything to finish, hide or remove for this release (e.g. tools that need WebGPU).
 5. **Regulatory positioning**: "research use only / not for diagnostic use" wording for the
