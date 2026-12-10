@@ -1,7 +1,6 @@
 # XNAT Workstation — User Guide
 
-> **Draft.** Chapters 1–9 and the glossary are written; the rest are outlined below and
-> still to come. Every chapter opens with a *Draft status* note listing what has not yet been
+> **Draft.** Every chapter opens with a *Draft status* note listing what has not yet been
 > checked against the running app. Do not publish until those lists are empty.
 
 XNAT Workstation is a desktop application for viewing medical images stored in an **XNAT**
@@ -26,11 +25,11 @@ Each chapter starts from something you want to do. Terms the app uses in a parti
 | 7 | [Annotation concepts](07-annotation-concepts.md) — containers and members; Segmentation · Structure · Measurement; unsaved work | draft |
 | 8 | [Segmenting, contouring and measuring](08-segmenting-and-contouring.md) — creating and naming, tool families and modes, operations, selecting, undo | draft |
 | 9 | [Saving to XNAT, recovery and export](09-saving-and-recovery.md) | draft |
-| 10 | Modules | to come |
-| 11 | Extensions | to come |
-| 12 | Settings | to come |
-| 13 | Keyboard shortcuts — chapters 5 and 8 have the tables for now | to come |
-| 14 | Troubleshooting and FAQ | to come |
+| 10 | [Modules](10-modules.md) — installing and running add-on segmentation methods | draft |
+| 11 | [Extensions](11-extensions.md) — features some editions add | draft |
+| 12 | [Settings](12-settings.md) | draft |
+| 13 | [Keyboard shortcuts](13-keyboard-shortcuts.md) | draft |
+| 14 | [Troubleshooting and FAQ](14-troubleshooting.md) | draft |
 | — | [Glossary](glossary.md) | draft |
 
 For the per-tool reference table (every annotation tool, its tooltip and its controls) see

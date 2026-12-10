@@ -48,6 +48,8 @@ them where it helps (chapter 4).
 - Chapters 5 and 6 cover viewing: navigation, window and level, layouts and multi-planar views.
 - Chapters 7 to 9 cover annotating: how annotations are organised, how to draw and edit them, and
   how to save them to XNAT.
+- Chapters 10 and 11 cover add-ons: modules (extra segmentation methods) and extensions.
+- Chapters 12 to 14 are for reference: settings, keyboard shortcuts, and troubleshooting.
 - The [Glossary](glossary.md) defines the terms the app and XNAT use.
 
 ## The app at a glance

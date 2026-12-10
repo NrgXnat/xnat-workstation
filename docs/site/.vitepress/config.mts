@@ -51,6 +51,11 @@ const chapters: Array<[string, string]> = [
   ['07-annotation-concepts', '7. Annotation concepts'],
   ['08-segmenting-and-contouring', '8. Segmenting, contouring and measuring'],
   ['09-saving-and-recovery', '9. Saving, recovery and export'],
+  ['10-modules', '10. Modules'],
+  ['11-extensions', '11. Extensions'],
+  ['12-settings', '12. Settings'],
+  ['13-keyboard-shortcuts', '13. Keyboard shortcuts'],
+  ['14-troubleshooting', '14. Troubleshooting and FAQ'],
 ];
 
 export default defineConfig({

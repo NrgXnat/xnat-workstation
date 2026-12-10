@@ -1,7 +1,6 @@
 # Glossary
 
-> **Draft status.** Complete for chapters 1–9; terms for later chapters (modules, extensions)
-> are included where they are already settled in the app.
+> **Draft status.** Complete for chapters 1–14.
 
 Terms are grouped by where they come from. **App** terms have a specific meaning in XNAT
 Workstation that may differ from other tools.
@@ -71,6 +70,10 @@ edited, saved and deleted.
 records who approved it and when, inside the saved DICOM object; revoking unlocks it. See
 chapter 9.
 
+**Bundled, Verified, Community** — the three kinds of module: one that came with the app; one
+signed by a publisher you trust; one that is unsigned or signed by a publisher you have not
+trusted. See chapter 10.
+
 **Checkpoint** — a snapshot of a Segmentation's segments kept on your computer, which you can
 restore later as one undo step. See chapter 9.
 
@@ -83,14 +86,24 @@ other viewports. See chapter 7.
 **Crosshairs** — the tool that, clicked on a point, moves the other planes of an MPR layout to
 the slices through it and reads out the point's coordinates and intensity. See chapter 6.
 
+**Edition** — a build of the app as distributed by a particular organisation, with its own name
+and the modules and extensions it includes. The open-source edition is the one this project
+publishes.
+
 **Extension** — an add-on that some editions of the app include, adding a sidebar tab, toolbar
 item or full-window view. See chapter 11.
 
 **Hanging protocol** — a standard arrangement of a session's scans across viewports, chosen
 with **Hanging** on the toolbar.
 
+**Hotkey override** — a keyboard shortcut you have changed in Settings › Hotkeys; it replaces
+the default key. See chapter 12.
+
 **Island** — one separate painted region of a segment on a slice; what the Select tool selects
 in a Segmentation. See chapter 8.
+
+**Issue report** — the de-identified report of the app's state and recent log messages made in
+Settings › Issue Report, to send with a request for help. See chapter 12.
 
 **Leave dialog** — *Save before leaving…?*, shown when opening a scan would leave unsaved
 annotations shown in no viewport: **Save**, **Discard** or **Cancel**. See chapter 7.
@@ -146,6 +159,9 @@ Region…); a family's modes choose the exact tool. See chapter 8.
 **Toolbox** — the bottom of the Annotations side panel: the tools for the active container's
 type and their options. See chapter 8.
 
+**Trusted publisher** — a module publisher whose key you have added in Settings › Modules;
+modules they sign install as Verified. See chapter 10.
+
 **Unsaved indicator** — the disk and count at the top right of the Annotations side panel;
 amber while any annotation is unsaved; click it to review and save. See chapters 7 and 9.
 
@@ -154,4 +170,3 @@ written; shown as a red ⚠ on its row. See chapter 9.
 
 **Viewport** — one image display surface. The **viewport area** holds one or more of them in a
 grid.
-
