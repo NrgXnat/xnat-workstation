@@ -4,7 +4,7 @@
 > not yet walked through on a real install. The sign-in screen and the sign-out questions were
 > checked in the built app (offline). Install files are as published for v0.7.0. To
 > verify:
-> - the Releases link in *Installing*: update it after the repository moves to the NrgXnat
+> - the Releases link and the download links in *Installing*: update them for each release, and after the repository moves to the NrgXnat
 >   organisation (GitHub redirects it until then);
 > - the exact Gatekeeper (macOS) and SmartScreen (Windows) wording, if any, on first launch;
 > - browser sign-in against a server that publishes it: the form shows **Continue in your
@@ -37,15 +37,16 @@
 
 Download the file for your platform from the **Assets** list of the
 [latest release](https://github.com/danielmarcus/xnat-workstation/releases/latest) on the
-project's Releases page on GitHub. File names carry the version number; for version 0.7.0:
+project's Releases page on GitHub, or use the links below. File names carry the version number;
+the links are for version 0.7.0:
 
 | Platform | Download | Install |
 |---|---|---|
-| macOS (Apple silicon) | `XNAT-Workstation-0.7.0-arm64.dmg` | Open the `.dmg` and drag **XNAT Workstation** to Applications. (The `-arm64.zip` holds the same app, and is what automatic updates use.) |
-| Windows | `XNAT-Workstation-0.7.0-x64-setup.exe` | Run it and follow the installer. |
-| Windows, without installing | `XNAT-Workstation-0.7.0-x64-portable.exe` | Run it directly; nothing is installed. Useful where you cannot install software. |
-| Linux, any distribution | `XNAT-Workstation-0.7.0-x86_64.AppImage` | Make it executable (`chmod +x`, or the file's *Properties › Permissions*) and run it. |
-| Linux, Debian or Ubuntu | `XNAT-Workstation-0.7.0-amd64.deb` | Install it with your package manager, for example `sudo apt install ./XNAT-Workstation-0.7.0-amd64.deb`. |
+| macOS (Apple silicon) | [`XNAT-Workstation-0.7.0-arm64.dmg`](https://github.com/danielmarcus/xnat-workstation/releases/download/v0.7.0/XNAT-Workstation-0.7.0-arm64.dmg) | Open the `.dmg` and drag **XNAT Workstation** to Applications. (The `-arm64.zip` holds the same app, and is what automatic updates use.) |
+| Windows | [`XNAT-Workstation-0.7.0-x64-setup.exe`](https://github.com/danielmarcus/xnat-workstation/releases/download/v0.7.0/XNAT-Workstation-0.7.0-x64-setup.exe) | Run it and follow the installer. |
+| Windows, without installing | [`XNAT-Workstation-0.7.0-x64-portable.exe`](https://github.com/danielmarcus/xnat-workstation/releases/download/v0.7.0/XNAT-Workstation-0.7.0-x64-portable.exe) | Run it directly; nothing is installed. Useful where you cannot install software. |
+| Linux, any distribution | [`XNAT-Workstation-0.7.0-x86_64.AppImage`](https://github.com/danielmarcus/xnat-workstation/releases/download/v0.7.0/XNAT-Workstation-0.7.0-x86_64.AppImage) | Make it executable (`chmod +x`, or the file's *Properties › Permissions*) and run it. |
+| Linux, Debian or Ubuntu | [`XNAT-Workstation-0.7.0-amd64.deb`](https://github.com/danielmarcus/xnat-workstation/releases/download/v0.7.0/XNAT-Workstation-0.7.0-amd64.deb) | Install it with your package manager, for example `sudo apt install ./XNAT-Workstation-0.7.0-amd64.deb`. |
 
 Release builds for macOS and Windows are signed, so they open without "unidentified developer"
 warnings.
