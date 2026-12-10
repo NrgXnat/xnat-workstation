@@ -85,9 +85,20 @@ jobs:
             node scripts/e2e-ci-plan.mjs changed --base "${PR_BASE:-$(git merge-base HEAD origin/main)}" | tee -a "$GITHUB_OUTPUT"
           fi
 
+      # Electron's binary comes from GitHub's release server during npm ci (its install
+      # script). A 504 there failed whole shards before a test ran; keep it between runs.
+      - name: Cache Electron download
+        if: steps.plan.outputs.mode != 'skip' && steps.specs.outputs.count != '0'
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/electron
+          key: electron-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+
       - name: Install dependencies
         if: steps.plan.outputs.mode != 'skip' && steps.specs.outputs.count != '0'
-        run: npm ci
+        # One retry: a download that times out (a 504 from the release server) is not a failure
+        # of the change under test.
+        run: npm ci || (sleep 20 && npm ci)
 
       - name: Build application
         if: steps.plan.outputs.mode != 'skip' && steps.specs.outputs.count != '0'
@@ -121,8 +132,18 @@ jobs:
           node-version: '20'
           cache: npm
 
+      # Electron's binary comes from GitHub's release server during npm ci (its install
+      # script). A 504 there failed whole shards before a test ran; keep it between runs.
+      - name: Cache Electron download
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/electron
+          key: electron-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+
       - name: Install dependencies
-        run: npm ci
+        # One retry: a download that times out (a 504 from the release server) is not a failure
+        # of the change under test.
+        run: npm ci || (sleep 20 && npm ci)
 
       - name: Download build
         uses: actions/download-artifact@v4
