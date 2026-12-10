@@ -1,17 +1,15 @@
 /**
  * XNAT REST API Client
  *
- * All XNAT API requests authenticate via JSESSION cookie stored in
- * Electron's default session cookie jar. The session is kept alive
- * by a periodic keepalive ping in sessionManager.
+ * Two ways to authenticate (docs/authentication.md):
+ * - cookie: the JSESSION cookie from the login window, in Electron's default session cookie jar,
+ *   kept alive by a periodic keepalive ping in sessionManager;
+ * - bearer: an access token from browser sign-in, sent as `Authorization: Bearer` with no cookies.
  *
- * All network operations happen in the main process — session cookies
- * never cross the IPC boundary to the renderer.
- *
- * Uses Electron's session.fetch() (Chromium network stack) so requests
- * automatically include cookies from the default session's cookie jar.
+ * All network operations happen in the main process — credentials never cross the IPC boundary
+ * to the renderer. Uses Electron's session.fetch() (Chromium network stack).
  */
-import { session as electronSession } from 'electron';
+import { app, session as electronSession } from 'electron';
 import { createHash } from 'crypto';
 import { data as dcmjsData } from 'dcmjs';
 import { DOMParser } from '@xmldom/xmldom';
@@ -42,6 +40,27 @@ export function summarizeErrorBody(body: string, statusText = ''): string {
   }
   return trimmed.length > 200 ? `${trimmed.slice(0, 200)}…` : trimmed;
 }
+
+/** The access token of a browser sign-in (oidcSession.ts). */
+export interface BearerAuth {
+  getAccessToken(): Promise<string>;
+  refreshIfStale(usedToken: string): Promise<string>;
+}
+
+function appVersion(): string {
+  try {
+    return app.getVersion();
+  } catch {
+    return 'dev';
+  }
+}
+
+/**
+ * XNAT checks its CSRF token on any request from a browser User-Agent, bearer requests included,
+ * and a bearer request has no session to hold one. It skips the check for a User-Agent it doesn't
+ * parse as a browser, which this one isn't (Electron's default is).
+ */
+export const NON_BROWSER_USER_AGENT = `XNATWorkstation/${appVersion()}`;
 
 export class XnatClient {
   private baseUrl: string;
@@ -93,9 +112,22 @@ export class XnatClient {
     return Buffer.concat([preamble, buffer]);
   }
 
-  constructor(baseUrl: string) {
+  constructor(baseUrl: string, private bearer: BearerAuth | null = null) {
     // Normalize base URL (remove trailing slash)
     this.baseUrl = baseUrl.replace(/\/+$/, '');
+  }
+
+  private get hasCredentials(): boolean {
+    return this.bearer !== null || this.jsessionId !== null;
+  }
+
+  get authMode(): 'cookie' | 'bearer' {
+    return this.bearer ? 'bearer' : 'cookie';
+  }
+
+  /** Bearer mode: the username, from GET /xapi/users/username. */
+  setBearerUsername(username: string): void {
+    this.username = username;
   }
 
   // ─── Authentication ────────────────────────────────────────────
@@ -152,6 +184,15 @@ export class XnatClient {
    * Returns the username if valid, null if expired.
    */
   async validateSession(): Promise<string | null> {
+    if (this.bearer) {
+      try {
+        const response = await this.xfetch(`${this.baseUrl}/xapi/users/username`, { method: 'GET' });
+        await response.text().catch(() => {});
+        return response.ok ? this.username : null;
+      } catch {
+        return null;
+      }
+    }
     if (!this.jsessionId) return null;
 
     try {
@@ -207,6 +248,7 @@ export class XnatClient {
       .catch(() => {});
 
     this.jsessionId = null;
+    this.bearer = null;
     this.csrfToken = null;
     this.username = '';
   }
@@ -236,6 +278,7 @@ export class XnatClient {
    * token as an XNAT_CSRF query parameter.
    */
   private async xfetch(url: string, options?: RequestInit): Promise<Response> {
+    if (this.bearer) return this.bearerFetch(this.bearer, url, options);
     const method = (options?.method ?? 'GET').toUpperCase();
     const isMutating = method === 'POST' || method === 'PUT' || method === 'PATCH' || method === 'DELETE';
 
@@ -251,15 +294,48 @@ export class XnatClient {
       const separator = url.includes('?') ? '&' : '?';
       fetchUrl = `${url}${separator}XNAT_CSRF=${encodeURIComponent(this.csrfToken)}`;
     } else if (isMutating) {
-      // Fallback: XNAT's XnatSecureGuard skips CSRF validation for
-      // non-browser User-Agent strings. Use the XNATDesktopClient UA
-      // so mutating requests still succeed without a token.
+      // Without a CSRF token, a non-browser User-Agent still passes XNAT's check.
       const headers = new Headers(fetchOptions.headers as HeadersInit ?? {});
-      headers.set('User-Agent', 'XNATDesktopClient');
+      headers.set('User-Agent', NON_BROWSER_USER_AGENT);
       fetchOptions.headers = headers;
     }
 
     return electronSession.defaultSession.fetch(fetchUrl, fetchOptions);
+  }
+
+  /**
+   * Bearer mode: the access token and a non-browser User-Agent, no cookies (a stray JSESSIONID
+   * would make XNAT ignore the token), no CSRF token. A 401 refreshes the token and retries once.
+   */
+  private async bearerFetch(bearer: BearerAuth, url: string, options?: RequestInit): Promise<Response> {
+    const send = (token: string) => {
+      const headers = new Headers(options?.headers as HeadersInit ?? {});
+      headers.set('Authorization', `Bearer ${token}`);
+      headers.set('User-Agent', NON_BROWSER_USER_AGENT);
+      return electronSession.defaultSession.fetch(url, {
+        cache: 'no-store',
+        redirect: 'follow',
+        ...(options ?? {}),
+        credentials: 'omit',
+        headers,
+      });
+    };
+    let token: string;
+    try {
+      token = await bearer.getAccessToken();
+    } catch {
+      throw new XnatAuthError('Sign-in expired');
+    }
+    const response = await send(token);
+    if (response.status !== 401) return response;
+    let fresh: string;
+    try {
+      fresh = await bearer.refreshIfStale(token);
+    } catch {
+      return response;
+    }
+    await response.text().catch(() => {});
+    return send(fresh);
   }
 
   /**
@@ -270,7 +346,7 @@ export class XnatClient {
     endpoint: string,
     options: RequestInit = {},
   ): Promise<Response> {
-    if (!this.jsessionId || this._disconnected) throw new XnatAuthError('Not authenticated');
+    if (!this.hasCredentials || this._disconnected) throw new XnatAuthError('Not authenticated');
 
     const url = `${this.baseUrl}${endpoint}`;
     const response = await this.xfetch(url, options);
@@ -302,7 +378,7 @@ export class XnatClient {
    * which is how it reports an expired session — is still an XnatAuthError.
    */
   async rawRequest(endpoint: string, options: RequestInit = {}): Promise<Response> {
-    if (!this.jsessionId || this._disconnected) throw new XnatAuthError('Not authenticated');
+    if (!this.hasCredentials || this._disconnected) throw new XnatAuthError('Not authenticated');
     const response = await this.xfetch(`${this.baseUrl}${endpoint}`, options);
     if (response.status === 401) throw new XnatAuthError('401 Unauthorized');
     if (response.ok && (response.headers.get('content-type') ?? '').includes('text/html')) {
@@ -495,6 +571,38 @@ export class XnatClient {
         scanCount: r.scans != null ? parseInt(String(r.scans), 10) : undefined,
       };
     });
+  }
+
+  /**
+   * Find a session in a project by experiment ID or label, with its subject. Null when XNAT
+   * returns no experiment, or one that is neither in the project nor shared into it.
+   */
+  async getSession(projectId: string, session: string): Promise<{
+    projectId: string; subjectId: string; subjectLabel?: string; sessionId: string; sessionLabel: string;
+  } | null> {
+    const projectPath = `/data/projects/${encodeURIComponent(projectId)}`;
+    const data = await this.jsonRequest<any>(`${projectPath}/experiments/${encodeURIComponent(session)}`);
+    const item = data?.items?.[0];
+    const row = item?.data_fields;
+    const sessionId = row?.ID || row?.id;
+    const subjectId = row?.subject_ID || row?.subject_id;
+    if (!sessionId || !subjectId) return null;
+    // XNAT finds an experiment ID in any project the user can read, not only this one.
+    const sharedInto = (item.children ?? [])
+      .filter((child: any) => child.field === 'sharing/share')
+      .flatMap((child: any) => child.items ?? [])
+      .map((share: any) => share.data_fields?.project);
+    if (row.project !== projectId && !sharedInto.includes(projectId)) return null;
+
+    let subjectLabel: string | undefined;
+    try {
+      const subject = await this.jsonRequest<any>(`${projectPath}/subjects/${encodeURIComponent(subjectId)}`);
+      subjectLabel = subject?.items?.[0]?.data_fields?.label || undefined;
+    } catch {
+      // The browser shows the subject ID instead.
+    }
+
+    return { projectId, subjectId, subjectLabel, sessionId, sessionLabel: row.label || sessionId };
   }
 
   /**
@@ -774,8 +882,7 @@ export class XnatClient {
   // ─── Download ─────────────────────────────────────────────────
 
   /**
-   * Download the raw DICOM file(s) from a scan's DICOM resource.
-   * Returns the first file as a Buffer (SEG scans typically have one file).
+   * Download the first valid DICOM file of a scan (SEG, RTSTRUCT and SR scans have one).
    */
   async downloadScanFile(sessionId: string, scanId: string): Promise<Buffer> {
     const tried = new Set<string>();
@@ -817,17 +924,16 @@ export class XnatClient {
       return null;
     };
 
-    // 1. Catalog-derived candidates (getScanFiles prefers cat.xml — fast, ordered).
+    // 1. The live /files listing. One file needs no catalog ordering, and the catalog of a
+    //    derived scan 404s (its file is not in a DICOM resource) or is stale after an overwrite.
+    const listed = await this._getScanFilesLegacy(sessionId, scanId).catch(() => []);
+    const fromListing = await tryCandidates(listed.map((e) => e.uri));
+    if (fromListing) return fromListing;
+
+    // 2. The catalog, for files the listing does not mark as DICOM.
     const catalog = await this.getScanFiles(sessionId, scanId).catch(() => []);
     const fromCatalog = await tryCandidates(catalog.map((e) => e.uri));
     if (fromCatalog) return fromCatalog;
-
-    // 2. Fallback to the live /files listing — the catalog can be STALE (lists a
-    //    file that 404s, e.g. a SEG stored under a non-default name or after an
-    //    overwrite whose metadata refresh failed), so this recovers the real file.
-    const legacy = await this._getScanFilesLegacy(sessionId, scanId).catch(() => []);
-    const fromLegacy = await tryCandidates(legacy.map((e) => e.uri));
-    if (fromLegacy) return fromLegacy;
 
     if (tried.size === 0) throw new Error(`No DICOM files found in scan ${scanId}`);
     throw new Error(
@@ -884,7 +990,7 @@ export class XnatClient {
    * last-write-wins (the pre-H6 behavior, so no regression when polling is blind).
    */
   async getScanVersionToken(sessionId: string, scanId: string): Promise<string | null> {
-    if (!this.jsessionId || this._disconnected) throw new XnatAuthError('Not authenticated');
+    if (!this.hasCredentials || this._disconnected) throw new XnatAuthError('Not authenticated');
     const basePath = `/data/experiments/${encodeURIComponent(sessionId)}/scans/${encodeURIComponent(scanId)}`;
     const scanUrl = `${this.baseUrl}${basePath}`;
 
@@ -1045,7 +1151,7 @@ export class XnatClient {
     targetScanId?: string,
     seriesDescription?: string,
   ): Promise<{ scanId: string; dicomBuffer: Buffer }> {
-    if (!this.jsessionId || this._disconnected) throw new XnatAuthError('Not authenticated');
+    if (!this.hasCredentials || this._disconnected) throw new XnatAuthError('Not authenticated');
 
     let resolvedScanId = targetScanId;
     if (!resolvedScanId) {
@@ -1075,7 +1181,7 @@ export class XnatClient {
     dicomBuffer: Buffer,
     seriesDescription: string = 'Segmentation',
   ): Promise<{ url: string; scanId: string; versionToken: string }> {
-    if (!this.jsessionId || this._disconnected) throw new XnatAuthError('Not authenticated');
+    if (!this.hasCredentials || this._disconnected) throw new XnatAuthError('Not authenticated');
     const { targetSessionId, targetSessionLabel, targetProjectId, targetSubjectId } =
       await this.resolveUploadRouting(projectId, subjectId, sessionId, sessionLabel, 'SEG');
     const targetScanId = await this.findNextDerivedScanId(targetSessionId, sourceScanId, 'SEG');
@@ -1155,7 +1261,7 @@ export class XnatClient {
     dicomBuffer: Buffer,
     seriesDescription: string = 'RT Structure Set',
   ): Promise<{ url: string; scanId: string; versionToken: string }> {
-    if (!this.jsessionId || this._disconnected) throw new XnatAuthError('Not authenticated');
+    if (!this.hasCredentials || this._disconnected) throw new XnatAuthError('Not authenticated');
     const { targetSessionId, targetSessionLabel, targetProjectId, targetSubjectId } =
       await this.resolveUploadRouting(projectId, subjectId, sessionId, sessionLabel, 'RTSTRUCT');
     const targetScanId = await this.findNextDerivedScanId(targetSessionId, sourceScanId, 'RTSTRUCT');
@@ -1238,7 +1344,7 @@ export class XnatClient {
     dicomBuffer: Buffer,
     seriesDescription?: string,
   ): Promise<{ url: string; scanId: string; versionToken: string }> {
-    if (!this.jsessionId || this._disconnected) throw new XnatAuthError('Not authenticated');
+    if (!this.hasCredentials || this._disconnected) throw new XnatAuthError('Not authenticated');
 
     console.log(
       `[xnatClient] Overwriting DICOM SEG in scan ${targetScanId}`,
@@ -1292,7 +1398,7 @@ export class XnatClient {
     dicomBuffer: Buffer,
     seriesDescription?: string,
   ): Promise<{ url: string; scanId: string; versionToken: string }> {
-    if (!this.jsessionId || this._disconnected) throw new XnatAuthError('Not authenticated');
+    if (!this.hasCredentials || this._disconnected) throw new XnatAuthError('Not authenticated');
 
     console.log(
       `[xnatClient] Overwriting DICOM RTSTRUCT in scan ${targetScanId}`,
@@ -1351,7 +1457,7 @@ export class XnatClient {
     dicomBuffer: Buffer,
     seriesDescription: string = 'Measurements',
   ): Promise<{ url: string; scanId: string; versionToken: string }> {
-    if (!this.jsessionId || this._disconnected) throw new XnatAuthError('Not authenticated');
+    if (!this.hasCredentials || this._disconnected) throw new XnatAuthError('Not authenticated');
     const { targetSessionId, targetSessionLabel, targetProjectId, targetSubjectId } =
       await this.resolveUploadRouting(projectId, subjectId, sessionId, sessionLabel, 'SR');
     const targetScanId = await this.findNextDerivedScanId(targetSessionId, sourceScanId, 'SR');
@@ -1408,7 +1514,7 @@ export class XnatClient {
     dicomBuffer: Buffer,
     seriesDescription?: string,
   ): Promise<{ url: string; scanId: string; versionToken: string }> {
-    if (!this.jsessionId || this._disconnected) throw new XnatAuthError('Not authenticated');
+    if (!this.hasCredentials || this._disconnected) throw new XnatAuthError('Not authenticated');
     console.log(`[xnatClient] Overwriting DICOM SR in scan ${targetScanId} (${(dicomBuffer.length / 1024).toFixed(1)} KB)`);
 
     const basePath = `/data/experiments/${encodeURIComponent(sessionId)}/scans/${encodeURIComponent(targetScanId)}`;
@@ -1446,7 +1552,7 @@ export class XnatClient {
     dicomBuffer: Buffer,
     customFilename?: string,
   ): Promise<{ url: string }> {
-    if (!this.jsessionId || this._disconnected) throw new XnatAuthError('Not authenticated');
+    if (!this.hasCredentials || this._disconnected) throw new XnatAuthError('Not authenticated');
 
     const filename = customFilename ?? `autosave_seg_${sourceScanId}.dcm`;
     console.log(
@@ -1485,7 +1591,7 @@ export class XnatClient {
   async listTempFiles(
     sessionId: string,
   ): Promise<Array<{ name: string; uri: string; size: number }>> {
-    if (!this.jsessionId || this._disconnected) throw new XnatAuthError('Not authenticated');
+    if (!this.hasCredentials || this._disconnected) throw new XnatAuthError('Not authenticated');
 
     const url = `${this.baseUrl}/data/experiments/${encodeURIComponent(sessionId)}`
       + `/resources/temp/files?format=json`;
@@ -1520,7 +1626,7 @@ export class XnatClient {
     sessionId: string,
     filename: string,
   ): Promise<void> {
-    if (!this.jsessionId || this._disconnected) throw new XnatAuthError('Not authenticated');
+    if (!this.hasCredentials || this._disconnected) throw new XnatAuthError('Not authenticated');
 
     const url = `${this.baseUrl}/data/experiments/${encodeURIComponent(sessionId)}`
       + `/resources/temp/files/${encodeURIComponent(filename)}`;
@@ -1548,7 +1654,7 @@ export class XnatClient {
     scanId: string,
     trashResourceName?: string,
   ): Promise<void> {
-    if (!this.jsessionId || this._disconnected) throw new XnatAuthError('Not authenticated');
+    if (!this.hasCredentials || this._disconnected) throw new XnatAuthError('Not authenticated');
 
     const encSession = encodeURIComponent(sessionId);
     const encScan = encodeURIComponent(scanId);
@@ -1610,7 +1716,7 @@ export class XnatClient {
     sessionId: string,
     filename: string,
   ): Promise<Buffer> {
-    if (!this.jsessionId || this._disconnected) throw new XnatAuthError('Not authenticated');
+    if (!this.hasCredentials || this._disconnected) throw new XnatAuthError('Not authenticated');
 
     const url = `${this.baseUrl}/data/experiments/${encodeURIComponent(sessionId)}`
       + `/resources/temp/files/${encodeURIComponent(filename)}`;
@@ -1631,7 +1737,7 @@ export class XnatClient {
   // ─── Getters ───────────────────────────────────────────────────
 
   get isAuthenticated(): boolean {
-    return this.jsessionId !== null;
+    return this.hasCredentials;
   }
 
   get serverUrl(): string {

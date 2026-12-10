@@ -1,56 +1,24 @@
 /**
  * LoginForm — full-screen login dialog for connecting to an XNAT server.
  *
- * Takes only a server URL. Clicking "Sign In" opens XNAT's own login page
- * in a secure browser window, supporting all auth methods (local, LDAP, OIDC).
+ * Takes only a server URL. Clicking "Sign In" continues in the system browser when
+ * the server supports browser sign-in, and otherwise opens XNAT's own login page
+ * in a secure window, supporting all auth methods (local, LDAP, OIDC).
  *
- * Remembers recent server URLs in localStorage.
+ * Remembers recent server URLs in localStorage. A link waiting for sign-in (useOpenLink)
+ * prefills its server.
  */
 import { useState, useCallback, useEffect, useRef } from 'react';
 import { useConnectionStore } from '../../stores/connectionStore';
+import { useOpenLinkStore } from '../../stores/openLinkStore';
+import { loadRecentConnections, saveRecentConnection, type RecentConnection } from '../../lib/xnat/recentConnections';
 import { IconServer, IconSettings, XnatLogo } from '../icons';
 import SettingsModal from '../settings/SettingsModal';
 
-// ─── Recent Connections ──────────────────────────────────────────
-
-interface RecentConnection {
-  serverUrl: string;
-  lastUsed: number; // Date.now()
-}
-
-const STORAGE_KEY = 'xnat-viewer:recent-connections';
-const MAX_RECENT = 10;
-
-function loadRecent(): RecentConnection[] {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed
-      .filter((r: any) => r.serverUrl)
-      .map((r: any) => ({ serverUrl: r.serverUrl, lastUsed: r.lastUsed }))
-      .sort((a: RecentConnection, b: RecentConnection) => b.lastUsed - a.lastUsed)
-      .slice(0, MAX_RECENT);
-  } catch {
-    return [];
-  }
-}
-
-function saveRecent(serverUrl: string): void {
-  try {
-    const existing = loadRecent();
-    // Remove duplicate if exists
-    const filtered = existing.filter((r) => r.serverUrl !== serverUrl);
-    // Prepend new entry
-    const updated = [
-      { serverUrl, lastUsed: Date.now() },
-      ...filtered,
-    ].slice(0, MAX_RECENT);
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
-  } catch {
-    // localStorage unavailable — ignore
-  }
+function normalizeServerUrl(input: string): string {
+  let url = input.trim().replace(/\/+$/, '');
+  if (url && !/^https?:\/\//i.test(url)) url = `https://${url}`;
+  return url;
 }
 
 // ─── Component ──────────────────────────────────────────────────
@@ -59,8 +27,13 @@ export default function LoginForm() {
   const status = useConnectionStore((s) => s.status);
   const error = useConnectionStore((s) => s.error);
   const browserLogin = useConnectionStore((s) => s.browserLogin);
+  const cancelLogin = useConnectionStore((s) => s.cancelLogin);
+  const loginHost = useConnectionStore((s) => s.loginHost);
+  const canUseLoginWindow = useConnectionStore((s) => s.canUseLoginWindow);
 
-  const [recentConnections] = useState(loadRecent);
+  const linkServer = useOpenLinkStore((s) => s.pending?.server ?? null);
+
+  const [recentConnections] = useState(loadRecentConnections);
   const [serverUrl, setServerUrl] = useState('');
   const [showRecent, setShowRecent] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
@@ -74,6 +47,10 @@ export default function LoginForm() {
       setServerUrl(recentConnections[0].serverUrl);
     }
   }, [recentConnections]);
+
+  useEffect(() => {
+    if (linkServer) setServerUrl(linkServer);
+  }, [linkServer]);
 
   // Close dropdown on outside click
   useEffect(() => {
@@ -96,14 +73,9 @@ export default function LoginForm() {
     async (e: React.FormEvent) => {
       e.preventDefault();
 
-      let trimmedUrl = serverUrl.trim().replace(/\/+$/, '');
+      const trimmedUrl = normalizeServerUrl(serverUrl);
 
       if (!trimmedUrl) return;
-
-      // Auto-prepend https:// if no protocol specified
-      if (!/^https?:\/\//i.test(trimmedUrl)) {
-        trimmedUrl = `https://${trimmedUrl}`;
-      }
 
       // Warn on plain HTTP (credentials and medical data should use TLS)
       if (/^http:\/\//i.test(trimmedUrl) && !trimmedUrl.includes('localhost') && !trimmedUrl.includes('127.0.0.1')) {
@@ -113,11 +85,17 @@ export default function LoginForm() {
       const success = await browserLogin(trimmedUrl);
 
       if (success) {
-        saveRecent(trimmedUrl);
+        saveRecentConnection(trimmedUrl);
       }
     },
     [serverUrl, browserLogin],
   );
+
+  const signInWithLoginWindow = useCallback(async () => {
+    const trimmedUrl = normalizeServerUrl(serverUrl);
+    if (!trimmedUrl) return;
+    if (await browserLogin(trimmedUrl, { useLoginWindow: true })) saveRecentConnection(trimmedUrl);
+  }, [serverUrl, browserLogin]);
 
   const hasRecent = recentConnections.length > 0;
 
@@ -212,10 +190,49 @@ export default function LoginForm() {
             )}
           </div>
 
+          {linkServer && (
+            <p data-testid="login-link-hint" className="text-xs text-zinc-400">
+              Sign in to open the linked session.{' '}
+              <button
+                type="button"
+                onClick={() => useOpenLinkStore.getState().setPending(null)}
+                data-testid="login-link-dismiss"
+                className="text-zinc-300 underline hover:text-white"
+              >
+                Don't open it
+              </button>
+            </p>
+          )}
+
           {/* Error message */}
           {error && (
             <div className="bg-red-950/50 border border-red-800/50 rounded-md px-3 py-2">
-              <p className="text-xs text-red-400">{error}</p>
+              <p data-testid="login-error" role="alert" className="text-xs text-red-400">{error}</p>
+              {canUseLoginWindow && (
+                <button
+                  type="button"
+                  onClick={signInWithLoginWindow}
+                  data-testid="login-use-window"
+                  className="mt-1.5 text-xs text-zinc-300 underline hover:text-white"
+                >
+                  Use the XNAT login window instead
+                </button>
+              )}
+            </div>
+          )}
+
+          {isConnecting && loginHost && (
+            <div data-testid="login-browser-wait" className="bg-zinc-900 border border-zinc-800 rounded-md px-3 py-2.5 text-center">
+              <p className="text-sm text-zinc-200">Continue in your browser</p>
+              <p className="text-xs text-zinc-500 mt-1">Sign in at {loginHost}, then come back here.</p>
+              <button
+                type="button"
+                onClick={cancelLogin}
+                data-testid="login-cancel"
+                className="mt-2 text-xs text-zinc-400 hover:text-zinc-200 underline"
+              >
+                Cancel
+              </button>
             </div>
           )}
 
@@ -229,6 +246,7 @@ export default function LoginForm() {
             {isConnecting ? (
               <span className="flex items-center justify-center gap-2">
                 <svg
+                  data-testid="login-connecting"
                   className="animate-spin h-4 w-4"
                   viewBox="0 0 24 24"
                   fill="none"
@@ -249,7 +267,7 @@ export default function LoginForm() {
                     className="opacity-75"
                   />
                 </svg>
-                Connecting...
+                {loginHost ? 'Waiting for your browser...' : 'Connecting...'}
               </span>
             ) : (
               'Sign In with XNAT'
@@ -259,7 +277,7 @@ export default function LoginForm() {
 
         {/* Footer */}
         <p className="text-center text-xs text-zinc-600 mt-6">
-          Opens your XNAT login page in a secure window
+          Signs in through your browser, or XNAT's login page in a secure window
         </p>
       </div>
     </div>

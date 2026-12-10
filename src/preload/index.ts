@@ -23,8 +23,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
   platform: process.platform,
 
   xnat: {
-    browserLogin: (serverUrl: string) =>
-      ipcRenderer.invoke(IPC.XNAT_BROWSER_LOGIN, serverUrl),
+    browserLogin: (serverUrl: string, options?: { useLoginWindow?: boolean }) =>
+      ipcRenderer.invoke(IPC.XNAT_BROWSER_LOGIN, serverUrl, options),
+
+    cancelLogin: () =>
+      ipcRenderer.invoke(IPC.XNAT_LOGIN_CANCEL),
 
     logout: () =>
       ipcRenderer.invoke(IPC.XNAT_LOGOUT),
@@ -51,6 +54,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.invoke(IPC.XNAT_GET_SCAN_FILES, sessionId, scanId),
     getProjectSessions: (projectId: string) =>
       ipcRenderer.invoke(IPC.XNAT_GET_PROJECT_SESSIONS, projectId),
+    getSession: (projectId: string, session: string) =>
+      ipcRenderer.invoke(IPC.XNAT_GET_SESSION, projectId, session),
 
     downloadScanFile: (sessionId: string, scanId: string) =>
       ipcRenderer.invoke(IPC.XNAT_DOWNLOAD_SCAN_FILE, sessionId, scanId),
@@ -271,6 +276,18 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.send(IPC.APP_CLOSE_DECISION, decision),
   },
 
+  /** xnat-workstation:// links (docs/open-from-link.md): told when one arrives, then take it. */
+  openLink: {
+    take: () => ipcRenderer.invoke(IPC.OPEN_LINK_TAKE),
+    onReceived: (callback: () => void) => {
+      const wrapped = () => callback();
+      ipcRenderer.on(IPC.OPEN_LINK_RECEIVED, wrapped);
+      return () => {
+        ipcRenderer.removeListener(IPC.OPEN_LINK_RECEIVED, wrapped);
+      };
+    },
+  },
+
   updater: {
     getState: () =>
       ipcRenderer.invoke(IPC.UPDATER_GET_STATE),
@@ -296,7 +313,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   },
 
   on: (channel: string, callback: (...args: unknown[]) => void) => {
-    const allowedChannels = [IPC.XNAT_SESSION_EXPIRED];
+    const allowedChannels = [IPC.XNAT_SESSION_EXPIRED, IPC.XNAT_LOGIN_PROGRESS];
     if (!allowedChannels.includes(channel as any)) {
       console.warn(`[preload] Blocked IPC listener for unknown channel: ${channel}`);
       return () => {};

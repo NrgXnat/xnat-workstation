@@ -20,6 +20,8 @@ import { registerUpdateHandlers } from './ipc/updateHandlers';
 import { installMainLogCapture } from './diagnostics/mainLogBuffer';
 import { IPC } from '../shared/ipcChannels';
 import { autoUpdateService } from './updater/autoUpdateService';
+import { initOpenLinks } from './openLink';
+import { adoptPreviousProfile } from './devProfile';
 
 installMainLogCapture();
 
@@ -31,7 +33,9 @@ process.stderr?.on?.('error', () => {});
 // ─── App Name ───────────────────────────────────────────────────
 // The edition's names (docs/editions.md): its short name ("XNAT" for the open-source edition)
 // in the macOS menu bar and dock instead of the default "Electron" — and, set before ready, the
-// user-data folder — and its product name in titles and the About panel.
+// user-data folder — and its product name in titles and the About panel. An unpackaged build
+// adds " (dev)", so it has its own settings and single-instance lock and runs beside an
+// installed copy instead of handing its launch to it.
 const PRODUCT_NAME = currentEdition()?.productName ?? 'XNAT Workstation';
 
 // Under a test harness, secure storage (safeStorage) uses Chromium's stand-in keychain: tests
@@ -45,13 +49,31 @@ if (testHarness()) app.commandLine.appendSwitch('use-mock-keychain');
  * licensed extensions turns them off. Development and E2E builds keep them.
  */
 const devToolsAllowed = (): boolean => !(app.isPackaged && currentEdition()?.devTools === false);
-app.name = currentEdition()?.appName ?? 'XNAT';
+app.name = `${currentEdition()?.appName ?? 'XNAT'}${app.isPackaged ? '' : ' (dev)'}`;
 
 let mainWindow: BrowserWindow | null = null;
 // App-close guard: set true once the renderer has confirmed it's safe to quit
 // (no unsaved annotations, or the user chose to save/discard). See the 'close'
 // interceptor + APP_CLOSE_DECISION handler below.
 let allowClose = false;
+
+// One instance: a second launch (a link on Windows and Linux) hands its arguments to this one.
+const isPrimaryInstance = initOpenLinks({ getWindow: () => mainWindow, createWindow });
+if (!isPrimaryInstance) app.quit();
+
+// A development build's first run in its own " (dev)" folder brings the app's data over from
+// the folder development builds used before (devProfile.ts). Not under a test harness, nor
+// with an explicit --user-data-dir: those profiles must start empty.
+if (
+  isPrimaryInstance
+  && !app.isPackaged
+  && process.env.E2E_TESTING !== '1'
+  && !app.commandLine.hasSwitch('user-data-dir')
+) {
+  const previous = path.join(app.getPath('appData'), currentEdition()?.appName ?? 'XNAT');
+  const copied = adoptPreviousProfile(previous, app.getPath('userData'));
+  if (copied.length > 0) console.log(`[main] Copied ${copied.join(', ')} from ${previous} into the development profile`);
+}
 
 const isDev = !app.isPackaged;
 const devServerUrl = (() => {
@@ -248,6 +270,7 @@ function createWindow(): void {
 }
 
 app.whenReady().then(() => {
+  if (!isPrimaryInstance) return;
   // Register IPC handlers before creating the window
   registerAuthHandlers();
   registerProxyHandlers();

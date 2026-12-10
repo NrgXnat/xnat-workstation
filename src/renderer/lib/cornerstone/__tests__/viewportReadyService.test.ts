@@ -12,6 +12,8 @@ describe('viewportReadyService', () => {
     viewportReadyService.removePanel('panel-c');
     viewportReadyService.removePanel('panel-d');
     viewportReadyService.removePanel('panel-e');
+    viewportReadyService.removePanel('panel-f');
+    viewportReadyService.removePanel('panel-g');
     vi.runOnlyPendingTimers();
     vi.useRealTimers();
   });
@@ -44,6 +46,46 @@ describe('viewportReadyService', () => {
 
     vi.advanceTimersByTime(500);
     await expect(pending).rejects.toThrow('Timeout waiting for panel-c epoch 1 after 500ms');
+  });
+
+  it('waits without a timeout when given null, until the epoch is ready or stale', async () => {
+    const epoch = viewportReadyService.bumpEpoch('panel-f');
+    let settled = false;
+    const ready = viewportReadyService.whenReady('panel-f', epoch, null).then(() => { settled = true; });
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(settled).toBe(false);
+    viewportReadyService.markReady('panel-f', epoch);
+    await ready;
+    expect(settled).toBe(true);
+
+    const next = viewportReadyService.bumpEpoch('panel-f');
+    const stale = viewportReadyService.whenReady('panel-f', next, null);
+    viewportReadyService.bumpEpoch('panel-f');
+    await expect(stale).rejects.toThrow('Stale epoch');
+  });
+
+  it('a viewport that will not become ready rejects untimed waiters and later callers, until it is marked ready', async () => {
+    const epoch = viewportReadyService.bumpEpoch('panel-g');
+    const waiting = viewportReadyService.whenReady('panel-g', epoch, null);
+    viewportReadyService.markFailed('panel-g', 'create failed');
+    await expect(waiting).rejects.toMatchObject({ name: 'ViewportNotReadyError', abandoned: false });
+    await expect(viewportReadyService.whenReady('panel-g', epoch, null)).rejects.toThrow('create failed');
+
+    // Recreated (destroy, then create): waiters hold again, and resolve once it is ready.
+    viewportReadyService.markNotReady('panel-g');
+    let settled = false;
+    const again = viewportReadyService.whenReady('panel-g', epoch, null).then(() => { settled = true; });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(settled).toBe(false);
+    viewportReadyService.markReady('panel-g', epoch);
+    await again;
+
+    // Unmounted: abandoned, and the epoch counter survives for a remount.
+    viewportReadyService.markNotReady('panel-g');
+    const orphan = viewportReadyService.whenReady('panel-g', epoch, null);
+    viewportReadyService.markFailed('panel-g', 'panel unmounted', true);
+    await expect(orphan).rejects.toMatchObject({ abandoned: true });
+    expect(viewportReadyService.getEpoch('panel-g')).toBe(epoch);
   });
 
   it('resolves matching waiters when markReady is called for that epoch', async () => {
