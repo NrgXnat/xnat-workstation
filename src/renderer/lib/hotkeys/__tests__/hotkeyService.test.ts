@@ -3,6 +3,7 @@ import type { HotkeyMap } from '@shared/types/hotkeys';
 import { dispatchKey, makeDivTarget, makeInputTarget } from '../../../test/hotkeys/keyboard';
 import { HOTKEY_ACTIONS, TEST_HOTKEY_MAP } from '../../../test/hotkeys/hotkeyFixtures';
 import { useProbeStore } from '../../../stores/probeStore';
+import { useUnifiedLayoutStore } from '../../../stores/unifiedLayoutStore';
 
 const viewerState = {
   mprActive: false,
@@ -96,6 +97,7 @@ function resetState(): void {
   viewerState.mprActive = false;
   viewerState.activeViewportId = 'panel_0';
   viewerState.layoutConfig = { rows: 2, cols: 2, panelCount: 4 };
+  useUnifiedLayoutStore.getState().setGrid(2, 2);
   viewerState.viewports.panel_0 = { totalImages: 10, imageIndex: 2, requestedImageIndex: null };
   viewerState.panelOrientationMap = {};
   viewerState.mprViewports = {};
@@ -473,6 +475,23 @@ describe('hotkeyService', () => {
     dispatchKey({ key: '2', ctrl: true });
     expect(viewerState.applyWLPreset).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'Lung' }));
     activeModalityMock.modalityOfPanel.mockReturnValue(undefined);
+  });
+
+  it('Tab moves to the next viewport clockwise and Shift+Tab to the previous one', async () => {
+    const { DEFAULT_HOTKEY_MAP } = await import('../defaultHotkeyMap');
+    hotkeyService.setHotkeyMap({ ...DEFAULT_HOTKEY_MAP });
+    hotkeyService.install();
+
+    // 2×2, clockwise: panel_0 → panel_1 → panel_3 → panel_2.
+    viewerState.activeViewportId = 'panel_1';
+    const back = dispatchKey({ key: 'Tab', shift: true });
+    expect(viewerState.setActiveViewport).toHaveBeenLastCalledWith('panel_0');
+    expect(back.defaultPrevented).toBe(true);
+    dispatchKey({ key: 'Tab' });
+    expect(viewerState.setActiveViewport).toHaveBeenLastCalledWith('panel_3');
+    viewerState.activeViewportId = 'panel_0';
+    dispatchKey({ key: 'Tab', shift: true });
+    expect(viewerState.setActiveViewport).toHaveBeenLastCalledWith('panel_2');
   });
 
   it('handles stack slice navigation via viewportService', () => {

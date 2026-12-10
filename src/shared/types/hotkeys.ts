@@ -62,6 +62,7 @@ export type HotkeyAction =
   // Panel toggles
   | 'panel.toggleSegmentation'
   | 'panel.nextViewport'
+  | 'panel.prevViewport'
   | 'panel.findTool'
   // Brush size
   | 'brush.decrease'

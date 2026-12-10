@@ -301,17 +301,10 @@ function dispatchActionInner(action: HotkeyAction): boolean {
       if (!document.querySelector('[data-testid="annotations-panel-root"]')) return false;
       useFinderStore.getState().setOpen(true);
       return true;
-    case 'panel.nextViewport': {
-      // Cycle active viewport clockwise through visible panels
-      const panelCount = viewerState.layoutConfig.panelCount;
-      if (panelCount <= 1) return true;
-      const order = buildClockwisePanelOrder(viewerState.layoutConfig.rows, viewerState.layoutConfig.cols);
-      const currentIdx = order.indexOf(viewerState.activeViewportId);
-      const nextIdx = (currentIdx + 1) % order.length;
-      viewerState.setActiveViewport(order[nextIdx]);
-      focusViewportElement(order[nextIdx]);
-      return true;
-    }
+    case 'panel.nextViewport':
+      return cycleViewport(viewerState, 1);
+    case 'panel.prevViewport':
+      return cycleViewport(viewerState, -1);
 
     // Brush size
     case 'brush.decrease':
@@ -383,6 +376,26 @@ function dispatchActionInner(action: HotkeyAction): boolean {
     default:
       return false;
   }
+}
+
+/**
+ * Make the next (step 1) or previous (step -1) viewport, clockwise, the active one.
+ */
+function cycleViewport(
+  viewerState: ReturnType<typeof useViewerStore.getState>,
+  step: 1 | -1,
+): boolean {
+  const { rows, cols, panelCount } = viewerState.layoutConfig;
+  if (panelCount <= 1) return true;
+  const order = buildClockwisePanelOrder(rows, cols);
+  const currentIdx = order.indexOf(viewerState.activeViewportId);
+  // Not in the order (none active): Tab starts at the first viewport, Shift+Tab the last.
+  const nextIdx = currentIdx < 0
+    ? (step > 0 ? 0 : order.length - 1)
+    : (currentIdx + step + order.length) % order.length;
+  viewerState.setActiveViewport(order[nextIdx]);
+  focusViewportElement(order[nextIdx]);
+  return true;
 }
 
 /**

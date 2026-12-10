@@ -58,7 +58,8 @@ export const DEFAULT_HOTKEY_MAP: HotkeyMap = {
 
   // ─── Panel Toggles ──────────────────────────────────────────
   'panel.toggleSegmentation': [{ key: 'g' }], // G — the Annotations side panel (the only annotation surface)
-  'panel.nextViewport': [{ key: 'Tab' }, { key: 'Tab', modifiers: { shift: true } }],
+  'panel.nextViewport': [{ key: 'Tab' }],                          // Tab — next viewport, clockwise
+  'panel.prevViewport': [{ key: 'Tab', modifiers: { shift: true } }], // ⇧Tab — the previous one
   // ⌘K / Ctrl+K — find any annotation tool, mode or operation by name (annotation-panel-modes).
   'panel.findTool': [{ key: 'k', modifiers: { meta: true } }, { key: 'k', modifiers: { ctrl: true } }],
 
