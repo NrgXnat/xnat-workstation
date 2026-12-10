@@ -126,10 +126,31 @@ XNAT_TEST_SCAN=                  # optional
 
 ## E2E and CI
 
-[`e2e.yml`](../../.github/workflows/e2e.yml) runs the offline suite (smoke + app) on every pull
-request that changes code, every `codex/**` push and every push to `main`, in four shards on one
-build. The runners have no GPU: Xvfb is the display and SwiftShader gives WebGL2 and WebGPU. It
-is not yet a required check. Three things stay out of it:
+[`e2e.yml`](../../.github/workflows/e2e.yml) runs offline specs (smoke + app) on runners with no
+GPU: Xvfb is the display and SwiftShader gives WebGL2 and WebGPU. It is not a required check.
+
+- **Pull requests and `codex/**` pushes** run only the specs the change touches: the same choice
+  `npm run test:changed` makes (by name, area and content), planned by
+  [`scripts/e2e-ci-plan.mjs`](../../scripts/e2e-ci-plan.mjs). Up to ten specs take one runner,
+  more take up to four. A docs-only change, or one no spec covers, runs nothing. A change to the
+  E2E harness, dependencies, the test setup or the workflows runs the whole suite.
+- **The whole suite** runs nightly on `main` and by hand (Actions › E2E › Run workflow), on four
+  runners. Spec files are dealt round-robin across them, so no runner gets a whole folder of
+  heavy specs (Playwright's own `--shard` cut the list into contiguous runs: 25.5 min on one
+  runner against 11.8 on another). It no longer runs on every push to `main`: the pull request
+  already ran what the change touches.
+
+On CI a failed test is retried once (`retries` in `playwright.config.ts`, when `CI` is set). One
+that passes on the retry is reported as **flaky**, apart from the failures, and does not fail the
+run; one that fails twice does. A flaky test is still a bug in the test — usually a guess at when
+the app has finished — and the nightly run's flaky list is the place to find them. Locally and
+against a live server there are no retries.
+
+The mock XNAT transport (`installMockXnatTransport`) has autosave **off** unless a spec asks for
+`{ autosave: true }`: its timer saves on its own schedule, and a spec that does not test
+autosave should not race it.
+
+Three things stay out of it:
 
 - **the sweep** (~30 min): `npm run test:e2e:sweep` when `test:changed` says so, and before a release;
 - **the live specs**: they need XNAT credentials, which stay off GitHub;
@@ -147,8 +168,9 @@ DCIODVFY_BIN=/usr/bin/dciodvfy E2E_ELECTRON_ARGS="--use-gl=angle --use-angle=swi
 
 | Stage | CI does | You run by hand |
 |---|---|---|
-| Pull request (or a `codex/**` push) | Only what the change can affect: nothing for docs-only changes; otherwise lint, typecheck and the unit tests related to the changed files, plus the DICOM compliance suites and the build when their inputs changed. `e2e.yml`: the offline suite, unless the change is docs-only | `npm run test:changed` — the E2E specs for what changed, before pushing (and the sweep or the live specs when it says they are worth a run) |
-| Push to `main` | Everything: lint, notices, typecheck, the full unit suite, build; `e2e.yml`: the offline suite | — |
+| Pull request (or a `codex/**` push) | Only what the change can affect: nothing for docs-only changes; otherwise lint, typecheck and the unit tests related to the changed files, plus the DICOM compliance suites and the build when their inputs changed. `e2e.yml`: the specs the change touches (the whole suite when the harness, dependencies or workflows changed) | `npm run test:changed` — the E2E specs for what changed, before pushing (and the sweep or the live specs when it says they are worth a run) |
+| Push to `main` | Everything: lint, notices, typecheck, the full unit suite, build | — |
+| Nightly, or by hand | `e2e.yml`: the whole offline suite on four runners | — |
 | Release | [`release.yml`](../../.github/workflows/release.yml) re-runs the full checks (`verify`), then waits for a sign-off on the `release` environment before packaging | Before tagging: `npm run release:check` — `test:e2e:release` (smoke + app + sweep, `@webgpu` included), `npm run test:e2e:live`, and `npm run test:edition` (the packaged app) |
 
 ## Related

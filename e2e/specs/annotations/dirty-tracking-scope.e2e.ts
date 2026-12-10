@@ -21,7 +21,7 @@ import { clickTool } from '../../helpers/toolbox';
 
 type Win = { __XNAT_E2E__: {
   clearAllContainers: () => void;
-  installMockXnatTransport: () => void;
+  installMockXnatTransport: (opts?: { autosave?: boolean }) => void;
   setXnatAutosaveEnabled: (enabled: boolean) => void;
   getPaintedVoxelCount: () => number;
   getMeasurementCount: () => number;
@@ -68,14 +68,9 @@ const unsaved = async (panel: Locator, ids: Record<string, string>) => {
 };
 
 async function buildAndSaveThree(page: Page, panel: Locator): Promise<Record<string, string>> {
-  // Saves go to a stand-in for XNAT, by Save all only. Autosave (on with the stand-in) would
-  // save each container 3 s after its edit: on a slow runner before the marks below are
-  // checked, and in the tests after it, it could clear a wrong mark before it is seen.
-  await page.evaluate(() => {
-    const e2e = (window as unknown as Win).__XNAT_E2E__;
-    e2e.installMockXnatTransport();
-    e2e.setXnatAutosaveEnabled(false);
-  });
+  // Autosave stays off (the hook's default): on its own timer it would clear the very unsaved
+  // marks this spec checks. On a slow CI runner the timer fired during setup.
+  await page.evaluate(() => (window as unknown as Win).__XNAT_E2E__.installMockXnatTransport());
   const box = await canvasBox(page);
 
   // Segmentation, painted with a brush.
