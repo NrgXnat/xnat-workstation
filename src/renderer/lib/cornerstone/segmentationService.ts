@@ -68,6 +68,7 @@ import { warnLocked } from '../annotations/lockWarning';
 import { setMaskMemberActivator } from './maskSelection';
 import * as sourceImageTracking from './sourceImageTracking';
 import * as mlg from './multiLayerGroup';
+import { nextDefaultContainerLabel, type DefaultLabelPrefix } from '../annotations/defaultContainerLabel';
 import * as interpolationAcceptance from './interpolationAcceptance';
 import { backupService } from '../backup/backupService';
 import {
@@ -139,7 +140,31 @@ function isValidColorTuple(color: unknown): color is [number, number, number, nu
   return true;
 }
 
+/** Makes segmentation ids unique. Not a display number: default names are per kind
+ *  (defaultLabelFor), so creating a Segmentation no longer turns the next Structure into
+ *  "Structure 2", and an import no longer uses a number up. */
 let segmentationCounter = 0;
+
+/** Labels of every loaded container, for numbering a new default name. */
+function existingContainerLabels(): string[] {
+  const labels = useSegmentationStore.getState().segmentations.map((s) => s.label);
+  try {
+    for (const seg of csSegmentation.state.getSegmentations()) {
+      if (seg.label) labels.push(seg.label);
+    }
+  } catch {
+    /* the store's labels suffice */
+  }
+  for (const [groupId] of mlg.iterateGroups()) {
+    const label = mlg.getGroupLabel(groupId);
+    if (label) labels.push(label);
+  }
+  return labels;
+}
+
+function defaultLabelFor(prefix: DefaultLabelPrefix): string {
+  return nextDefaultContainerLabel(prefix, existingContainerLabels());
+}
 
 // SEGMENTED_PROPERTY_{CATEGORY,TYPE}_CODE moved to
 // ./segmentationService/dicomSegExport (only used by the DICOM SEG export path).
@@ -1857,7 +1882,7 @@ export const segmentationService = {
     try {
     segmentationCounter++;
     const segmentationId = `seg_${Date.now()}_${segmentationCounter}`;
-    const segLabel = label || `Segmentation ${segmentationCounter}`;
+    const segLabel = label || defaultLabelFor('Segmentation');
 
     // Step 1: Determine image dimensions from a loaded source image.
     let rows = 0;
@@ -1959,7 +1984,7 @@ export const segmentationService = {
     try {
       segmentationCounter++;
       const segmentationId = `rtstruct_${Date.now()}_${segmentationCounter}`;
-      const segLabel = label || `Structure ${segmentationCounter}`;
+      const segLabel = label || defaultLabelFor('Structure');
 
       csSegmentation.addSegmentations([
         {
@@ -2737,11 +2762,13 @@ export const segmentationService = {
    * scan switching. Now segmentation objects are preserved so they can be
    * reattached by SegmentationManager when the user switches back.
    */
-  removeSegmentationsFromViewport(viewportId: string): void {
+  removeSegmentationsFromViewport(viewportId: string, options: { suppressDirtyMs?: number } = {}): void {
     // Representation removals can trigger async SEGMENTATION_DATA_MODIFIED events
     // after this method returns. Keep dirty tracking suppressed briefly so scan
     // navigation doesn't create false unsaved changes / autosave attempts.
-    setDirtyTrackingSuppressedFor(1500);
+    // A viewport being CLOSED (layout change) passes 0: the suppression window is global,
+    // so 1.5 s of it would leave a stroke painted on a remaining viewport unflagged.
+    setDirtyTrackingSuppressedFor(options.suppressDirtyMs ?? 1500);
     this.runWithDirtyTrackingSuppressed(() => {
       try {
         const allSegmentations = csSegmentation.state.getSegmentations();
@@ -3648,8 +3675,7 @@ export const segmentationService = {
         if (headerMeta?.ContentLabel) return headerMeta.ContentLabel;
         const firstSegMeta = segMetadata?.data?.[1];
         if (firstSegMeta?.SegmentLabel) return firstSegMeta.SegmentLabel;
-        segmentationCounter++;
-        return `Segmentation ${segmentationCounter}`;
+        return defaultLabelFor('Segmentation');
       })();
 
       // ─── Create multi-layer group ───

@@ -38,6 +38,7 @@ import {
 } from '../icons';
 // eslint-disable-next-line no-restricted-imports -- BOUNDARY-DEBT: pre-rewrite legacy, removed during annotation rebuild (R1–R3)
 import { segmentationService } from '../../lib/cornerstone/segmentationService';
+import { requestLayout } from '../../lib/app/requestLayout';
 
 // ─── Shared Button Components ─────────────────────────────────────
 
@@ -155,8 +156,10 @@ function LayoutDropdown({ disabled }: { disabled: boolean }) {
   const dropdownRef = useRef<HTMLDivElement>(null);
   const layout = useViewerStore((s) => s.layout);
   const layoutConfig = useViewerStore((s) => s.layoutConfig);
-  const setLayout = useViewerStore((s) => s.setLayout);
-  const setCustomLayout = useViewerStore((s) => s.setCustomLayout);
+  // Through the leave guard (proposal §4.2): a layout that closes the only viewport
+  // showing unsaved work asks Save · Discard · Cancel first.
+  const setLayout = (id: LayoutType) => { void requestLayout({ preset: id }); };
+  const setCustomLayout = (rows: number, cols: number) => { void requestLayout({ custom: [rows, cols] }); };
 
   useEffect(() => {
     if (!open) return;
