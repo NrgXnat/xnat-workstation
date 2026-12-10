@@ -27,6 +27,19 @@ GitHub Pages on each push to `main`, or when run by hand from the Actions tab.
 One-time setup: **Settings › Pages › Build and deployment › Source: GitHub Actions**. The site is
 then at `https://<owner>.github.io/xnat-workstation/`.
 
+That also creates the `github-pages` environment, which by default lets only `main` publish. To
+publish another branch (a draft, for review), allow it under **Settings › Environments ›
+github-pages › Deployment branches and tags**, or lift the restriction for a while. If that page
+fails to save, the same change through the GitHub CLI:
+
+```bash
+gh api -X PUT repos/<owner>/xnat-workstation/environments/github-pages -F "deployment_branch_policy=null"
+```
+
+Put the restriction back (**Selected branches and tags**, with `main`) afterwards. A publish job
+that was already waiting on the environment does not pick up the change; the next push starts a
+new run, which replaces it.
+
 ## Moving the repository or adding a domain
 
 Nothing in the guide or the configuration names the repository's owner: the workflow passes the
