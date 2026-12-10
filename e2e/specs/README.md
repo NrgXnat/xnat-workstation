@@ -126,19 +126,30 @@ XNAT_TEST_SCAN=                  # optional
 
 ## E2E and CI
 
-CI never runs these specs: they need a built Electron app, a display and WebGL2, and the live
-ones need credentials that stay off GitHub. CI is tiered
-instead ([`ci.yml`](../../.github/workflows/ci.yml)), and the E2E runs are done by hand at the
-points below.
+[`e2e.yml`](../../.github/workflows/e2e.yml) runs the offline suite (smoke + app) on every pull
+request that changes code, every `codex/**` push and every push to `main`, in four shards on one
+build. The runners have no GPU: Xvfb is the display and SwiftShader gives WebGL2 and WebGPU. It
+is not yet a required check. Three things stay out of it:
+
+- **the sweep** (~30 min): `npm run test:e2e:sweep` when `test:changed` says so, and before a release;
+- **the live specs**: they need XNAT credentials, which stay off GitHub;
+- **specs tagged `@webgpu`**: they use Region, whose grow-cut needs a 1.99 GB GPU buffer.
+  SwiftShader's WebGPU allows 1 GB, so the app rightly turns Region off on a runner. Tag a new
+  test `{ tag: '@webgpu' }` when it needs Region or Region+; it then runs only on a machine with
+  a GPU (release:check).
+
+To run as CI does on a Linux machine without a GPU (needs `xvfb`, and `dicom3tools` for the SEG
+export check):
+
+```bash
+DCIODVFY_BIN=/usr/bin/dciodvfy E2E_ELECTRON_ARGS="--use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader --ignore-gpu-blocklist --enable-unsafe-webgpu --use-webgpu-adapter=swiftshader" xvfb-run -a -s "-screen 0 1920x1080x24" npx playwright test --project=smoke --project=app --grep-invert @webgpu --max-failures=0
+```
 
 | Stage | CI does | You run by hand |
 |---|---|---|
-| Pull request (or a `codex/**` push) | Only what the change can affect: nothing for docs-only changes; otherwise lint, typecheck and the unit tests related to the changed files, plus the DICOM compliance suites and the build when their inputs changed | `npm run test:changed` — the E2E specs for what changed (and the sweep or the live specs when it says they are worth a run) |
-| Push to `main` | Everything: lint, notices, typecheck, the full unit suite, build | — |
-| Release | [`release.yml`](../../.github/workflows/release.yml) re-runs the full checks (`verify`), then waits for a sign-off on the `release` environment before packaging | Before tagging: `npm run test:e2e:release` (smoke + app + sweep), `npm run test:e2e:live`, and `npm run test:edition` (the packaged app). Approving the sign-off records that they passed |
-
-A change to the E2E harness (`e2e/helpers`, `e2e/fixtures`, `e2e/pages`, `playwright.config.ts`)
-is only type-checked by CI, so `test:changed` runs the whole offline suite for it.
+| Pull request (or a `codex/**` push) | Only what the change can affect: nothing for docs-only changes; otherwise lint, typecheck and the unit tests related to the changed files, plus the DICOM compliance suites and the build when their inputs changed. `e2e.yml`: the offline suite, unless the change is docs-only | `npm run test:changed` — the E2E specs for what changed, before pushing (and the sweep or the live specs when it says they are worth a run) |
+| Push to `main` | Everything: lint, notices, typecheck, the full unit suite, build; `e2e.yml`: the offline suite | — |
+| Release | [`release.yml`](../../.github/workflows/release.yml) re-runs the full checks (`verify`), then waits for a sign-off on the `release` environment before packaging | Before tagging: `npm run release:check` — `test:e2e:release` (smoke + app + sweep, `@webgpu` included), `npm run test:e2e:live`, and `npm run test:edition` (the packaged app) |
 
 ## Related
 

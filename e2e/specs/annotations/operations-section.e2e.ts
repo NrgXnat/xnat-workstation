@@ -70,7 +70,7 @@ test('every Segmentation tool family is on screen at once, in one row: there are
   expect(tops.size, 'one row').toBe(1);
 });
 
-test('the toolbox keeps one height whatever tool is active, and no tool\'s controls scroll', async ({ page }) => {
+test('the toolbox keeps one height whatever tool is active, and no tool\'s controls scroll', { tag: '@webgpu' }, async ({ page }) => {
   const { toolbox } = await segmentation(page);
   const heights: Record<string, number> = {};
   const overflow: Record<string, number | null> = {};
@@ -139,7 +139,7 @@ test('the drawer\'s height is dragged from its band\'s top edge; the list gives 
   expect(Math.round((await drawer.boundingBox())!.height)).toBe(Math.round(after.height));
 });
 
-test('an open operation stays on screen and usable while the tools change', async ({ page }) => {
+test('an open operation stays on screen and usable while the tools change', { tag: '@webgpu' }, async ({ page }) => {
   const { panel, toolbox } = await segmentation(page);
   await twoIslands(page);
   const before = await voxels(page);

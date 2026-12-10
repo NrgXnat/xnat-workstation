@@ -68,6 +68,9 @@ const mocks = vi.hoisted(() => {
     shell: {
       openExternal: vi.fn(async () => undefined),
     },
+    safeStorage: {
+      setUsePlainTextEncryption: vi.fn(),
+    },
     windowInstances,
     registerAuthHandlers: vi.fn(),
     registerProxyHandlers: vi.fn(),
@@ -98,6 +101,7 @@ vi.mock('electron', () => ({
   ipcMain: mocks.ipcMain,
   shell: mocks.shell,
   protocol: mocks.protocol,
+  safeStorage: mocks.safeStorage,
 }));
 
 vi.mock('./ipc/moduleHandlers', () => ({
@@ -304,6 +308,27 @@ describe('main/index bootstrap', () => {
     mocks.app.commandLine.appendSwitch.mockClear();
     await loadMainEntry();
     expect(mocks.app.commandLine.appendSwitch).not.toHaveBeenCalledWith('use-mock-keychain');
+  });
+
+  // Linux has no stand-in keychain, and a test machine there (a CI runner) usually has no
+  // keyring, where safeStorage offers no encryption at all: tests use Electron's in-memory key.
+  it.each([
+    ['linux', '1', true],
+    ['linux', undefined, false],
+    ['darwin', '1', false],
+  ])('on %s with E2E_TESTING=%s, the in-memory secure-storage key is used: %s', async (platform, e2e, used) => {
+    const before = process.env.E2E_TESTING;
+    const realPlatform = Object.getOwnPropertyDescriptor(process, 'platform')!;
+    if (e2e === undefined) delete process.env.E2E_TESTING; else process.env.E2E_TESTING = e2e;
+    Object.defineProperty(process, 'platform', { value: platform });
+    try {
+      await loadMainEntry();
+      if (used) expect(mocks.safeStorage.setUsePlainTextEncryption).toHaveBeenCalledWith(true);
+      else expect(mocks.safeStorage.setUsePlainTextEncryption).not.toHaveBeenCalled();
+    } finally {
+      Object.defineProperty(process, 'platform', realPlatform);
+      if (before === undefined) delete process.env.E2E_TESTING; else process.env.E2E_TESTING = before;
+    }
   });
 
   // A packaged edition is the licensee's to launch: an environment variable must not switch on
