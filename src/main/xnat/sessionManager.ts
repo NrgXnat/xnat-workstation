@@ -129,15 +129,28 @@ function discoveryOverride(): string | undefined {
   return app.isPackaged ? undefined : process.env.XNAT_WORKSTATION_DISCOVERY || undefined;
 }
 
+let refreshTokenStoreChecked = false;
+
 function refreshTokenStore(): RefreshTokenStore | null {
   const available = safeStorage.isEncryptionAvailable()
     && !(process.platform === 'linux' && safeStorage.getSelectedStorageBackend() === 'basic_text');
   if (!available) return null;
-  return new EncryptedRefreshTokenStore(path.join(app.getPath('userData'), 'sign-in-tokens.json'), {
+  const store = new EncryptedRefreshTokenStore(path.join(app.getPath('userData'), 'sign-in-tokens.json'), {
     isAvailable: () => safeStorage.isEncryptionAvailable(),
     encrypt: (text) => safeStorage.encryptString(text),
     decrypt: (data) => safeStorage.decryptString(data),
   });
+  if (!refreshTokenStoreChecked) {
+    refreshTokenStoreChecked = true;
+    // Keys are JSON arrays (`storeKey` in signInWithBrowser). An entry under any other key is
+    // never read, so it is deleted the first time the store is opened.
+    try {
+      store.retain((key) => key.startsWith('['));
+    } catch (err) {
+      console.warn('[sessionManager] Could not tidy the stored sign-ins:', err);
+    }
+  }
+  return store;
 }
 
 function providerMemory(): FileProviderMemory {
@@ -183,7 +196,7 @@ async function signInWithBrowser(config: SignInConfig, issOptional: boolean): Pr
     tokenEndpoint: config.tokenEndpoint,
     revocationEndpoint: config.revocationEndpoint,
     clientId: config.clientId,
-    storeKey: `${config.issuer} ${config.clientId} ${config.apiUrl} ${config.resource}`,
+    storeKey: JSON.stringify([config.issuer, config.clientId, config.apiUrl, config.resource]),
     resource: config.resource,
   };
   const deps: OidcSessionDeps = {

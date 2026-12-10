@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, statSync } from 'fs';
+import { mkdtempSync, readFileSync, statSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import * as path from 'path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -262,6 +262,31 @@ describe('EncryptedRefreshTokenStore', () => {
     expect(store.load('k')).toBe('secret');
     store.remove('k');
     expect(store.load('k')).toBeNull();
+  });
+
+  it('retain deletes the entries a predicate turns down, and rewrites nothing when it keeps them all', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'xw-tokens-'));
+    const file = path.join(dir, 'tokens.json');
+    const store = new EncryptedRefreshTokenStore(file, cipher());
+    const NEW = JSON.stringify(['https://idp.example.org', 'xnat-workstation', 'https://xnat.example.org', 'https://xnat.example.org']);
+    store.save('https://idp.example.org xnat-workstation https://xnat.example.org', 'old');
+    store.save(NEW, 'new');
+
+    store.retain((key) => key.startsWith('['));
+    expect(Object.keys(JSON.parse(readFileSync(file, 'utf8')))).toEqual([NEW]);
+    expect(store.load(NEW)).toBe('new');
+
+    // Written by hand, so a rewrite would change its layout.
+    const other = path.join(dir, 'kept.json');
+    const text = `{\n  ${JSON.stringify(NEW)}: ${JSON.stringify(Buffer.from('enc:new').toString('base64'))}\n}\n`;
+    writeFileSync(other, text);
+    new EncryptedRefreshTokenStore(other, cipher()).retain((key) => key.startsWith('['));
+    expect(readFileSync(other, 'utf8')).toBe(text);
+
+    // A missing file stays missing.
+    const missing = path.join(dir, 'missing.json');
+    new EncryptedRefreshTokenStore(missing, cipher()).retain(() => false);
+    expect(() => readFileSync(missing)).toThrow();
   });
 
   it('writes nothing when the system offers no encryption', () => {

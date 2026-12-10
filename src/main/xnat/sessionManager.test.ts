@@ -718,8 +718,8 @@ describe('sessionManager browser sign-in', () => {
 
       const stored = JSON.parse(readFileSync(path.join(mocks.keychain.userData, 'sign-in-tokens.json'), 'utf8'));
       expect(Object.keys(stored).sort()).toEqual([
-        `${config.issuer} ${config.clientId} ${config.apiUrl} ${config.resource}`,
-        `${config.issuer} ${config.clientId} ${config.apiUrl} ${WEB}`,
+        JSON.stringify([config.issuer, config.clientId, config.apiUrl, config.resource]),
+        JSON.stringify([config.issuer, config.clientId, config.apiUrl, WEB]),
       ].sort());
 
       // Each restores its own.
@@ -732,6 +732,57 @@ describe('sessionManager browser sign-in', () => {
         { refresh_token: 'RT1', resource: config.resource },
         { refresh_token: 'RT-web', resource: WEB },
       ]);
+    });
+
+    /** The token endpoint answers a refresh with the refresh token it was sent. */
+    const echoRefreshTokens = () => mocks.fetch.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url !== config.tokenEndpoint) return new Response('', { status: 200 });
+      const rt = new URLSearchParams(String(init?.body)).get('refresh_token');
+      return new Response(JSON.stringify({ access_token: `AT-${rt}`, refresh_token: rt, expires_in: 300 }), { status: 200 });
+    });
+    const refreshTokensSent = () => mocks.fetch.mock.calls
+      .filter(([url]) => url === config.tokenEndpoint)
+      .map(([, init]) => new URLSearchParams(String((init as RequestInit).body)).get('refresh_token'));
+    const restart = async () => { vi.resetModules(); return import('./sessionManager'); };
+
+    it('keeps separate stored sign-ins for an issuer and client ID that split the same text differently', async () => {
+      echoRefreshTokens();
+      const first = { ...config, issuer: 'https://idp.example.org/realms/r', clientId: 'blue app' };
+      const second = { ...config, issuer: 'https://idp.example.org/realms/r blue', clientId: 'app' };
+      const signIn = async (c: typeof config, refreshToken: string) => {
+        mocks.discoverSignIn.mockResolvedValue(c);
+        mocks.authorizeInBrowser.mockResolvedValue({ accessToken: `AT-${refreshToken}`, refreshToken, expiresIn: 300 });
+        await expect((await restart()).browserLogin(config.resource, { confirmedProvider: c.issuer })).resolves.toMatchObject({ success: true });
+      };
+
+      await signIn(first, 'RT-first');
+      await signIn(second, 'RT-second');
+      expect(mocks.authorizeInBrowser).toHaveBeenCalledTimes(3); // the first sign-in, then each of these
+      expect(refreshTokensSent()).toEqual([]);
+
+      await signIn(first, 'unused');
+      await signIn(second, 'unused');
+      expect(mocks.authorizeInBrowser).toHaveBeenCalledTimes(3);
+      expect(refreshTokensSent()).toEqual(['RT-first', 'RT-second']);
+    });
+
+    it('deletes stored sign-ins under an older key format the first time the store is opened', async () => {
+      const { readFileSync, writeFileSync } = await import('fs');
+      const path = await import('path');
+      const file = path.join(mocks.keychain.userData, 'sign-in-tokens.json');
+      const encrypted = (token: string) => Buffer.from(`enc:${token}`).toString('base64');
+      const current = JSON.stringify([config.issuer, config.clientId, config.apiUrl, config.resource]);
+      writeFileSync(file, JSON.stringify({
+        [`${config.issuer} ${config.clientId} ${config.apiUrl}`]: encrypted('RT-old'),
+        [current]: encrypted('RT-current'),
+      }));
+      echoRefreshTokens();
+
+      await expect((await restart()).browserLogin(config.resource)).resolves.toMatchObject({ success: true });
+
+      expect(mocks.authorizeInBrowser).toHaveBeenCalledTimes(1); // the first sign-in only
+      expect(refreshTokensSent()).toEqual(['RT-current']);
+      expect(Object.keys(JSON.parse(readFileSync(file, 'utf8')))).toEqual([current]);
     });
 
     it('revokes it when XNAT turns the restored sign-in down', async () => {

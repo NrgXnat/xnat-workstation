@@ -74,13 +74,20 @@ export class EncryptedRefreshTokenStore implements RefreshTokenStore {
     delete data[key];
     this.write(data);
   }
+
+  /** Delete every entry whose key `keep` turns down. The file is rewritten only when one is deleted. */
+  retain(keep: (key: string) => boolean): void {
+    const data = this.read();
+    const kept = Object.fromEntries(Object.entries(data).filter(([key]) => keep(key)));
+    if (Object.keys(kept).length !== Object.keys(data).length) this.write(kept);
+  }
 }
 
 export interface OidcSessionConfig {
   tokenEndpoint: string;
   revocationEndpoint?: string;
   clientId: string;
-  /** Identifies the stored refresh token: issuer, client, API URL, and the server URL the user opened. */
+  /** Identifies the stored refresh token: a JSON array of the issuer, client, API URL, and the server URL the user opened. */
   storeKey: string;
   /** The server URL the user opened (the RFC 9728 resource): sent as `resource` on refresh, and see `audienceMismatch`. */
   resource: string;
