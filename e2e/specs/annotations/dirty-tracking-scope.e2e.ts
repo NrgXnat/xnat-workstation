@@ -21,7 +21,7 @@ import { clickTool } from '../../helpers/toolbox';
 
 type Win = { __XNAT_E2E__: {
   clearAllContainers: () => void;
-  installMockXnatTransport: () => void;
+  installMockXnatTransport: (opts?: { autosave?: boolean }) => void;
   getPaintedVoxelCount: () => number;
   getMeasurementCount: () => number;
 } };
@@ -67,7 +67,10 @@ const unsaved = async (panel: Locator, ids: Record<string, string>) => {
 };
 
 async function buildAndSaveThree(page: Page, panel: Locator): Promise<Record<string, string>> {
-  await page.evaluate(() => (window as unknown as Win).__XNAT_E2E__.installMockXnatTransport());
+  // Autosave off: it would save the containers on its own timer (10 s) and clear the very
+  // unsaved marks this spec checks. Setup on a software-rendered CI runner takes longer than
+  // that, so with autosave on the Segmentation and Structure were saved before they were checked.
+  await page.evaluate(() => (window as unknown as Win).__XNAT_E2E__.installMockXnatTransport({ autosave: false }));
   const box = await canvasBox(page);
 
   // Segmentation, painted with a brush.
