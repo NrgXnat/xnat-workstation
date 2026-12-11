@@ -6,10 +6,10 @@
   "type": "module",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/danielmarcus/xnat-workstation.git",
+    "url": "git+https://github.com/NrgXnat/xnat-workstation.git",
     "directory": "packages/extension-api"
   },
-  "homepage": "https://github.com/danielmarcus/xnat-workstation/blob/main/docs/extension-authoring.md",
+  "homepage": "https://github.com/NrgXnat/xnat-workstation/blob/main/docs/extension-authoring.md",
   "keywords": ["xnat", "xnat-workstation", "extension", "dicom"],
   "types": "./dist/index.d.ts",
   "exports": {
