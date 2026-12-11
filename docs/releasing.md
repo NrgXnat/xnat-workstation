@@ -37,7 +37,13 @@ Recommended release flow:
 3. On that commit, on a machine with a GPU and the test XNAT's `.env.e2e`, run `npm run release:check`; it posts the results of the manual suites to the commit.
 4. Push a tag like `v0.5.4`, and approve the sign-off when `release.yml` asks.
 5. Let `release.yml` publish the signed macOS release and Linux artifacts automatically.
-6. Enable the Windows job once the DigiCert KeyLocker secrets and variables are configured.
+6. Once the release is published, update the download links in the user guide: the table under
+   *Installing* in [`docs/user-guide/03-installing-and-signing-in.md`](user-guide/03-installing-and-signing-in.md)
+   names each file with its version (`XNAT-Workstation-<version>-arm64.dmg`, `-x64-setup.exe`,
+   `-x64-portable.exe`, `-x86_64.AppImage`, `-amd64.deb`, and the `.deb` install example). Change
+   every version in that table to the new one, check that each link downloads, and merge it: the
+   guide's website republishes from `main`.
+7. Enable the Windows job once the DigiCert KeyLocker secrets and variables are configured.
 
 ## Windows packaging with DigiCert KeyLocker
 
