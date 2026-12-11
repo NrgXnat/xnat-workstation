@@ -2,6 +2,14 @@
   "name": "xnat-workstation",
   "version": "0.8.0",
   "description": "XNAT Desktop Workstation with native Cornerstone3D rendering",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/NrgXnat/xnat-workstation.git"
+  },
+  "homepage": "https://github.com/NrgXnat/xnat-workstation#readme",
+  "bugs": {
+    "url": "https://github.com/NrgXnat/xnat-workstation/issues"
+  },
   "main": "dist/main/main/index.js",
   "scripts": {
     "dev": "concurrently \"npm run dev:renderer\" \"npm run dev:main\"",

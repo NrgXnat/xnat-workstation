@@ -1,6 +1,6 @@
 # @nrgxnat/workstation-extension-api
 
-The SDK for [XNAT Workstation](https://github.com/danielmarcus/xnat-workstation) extensions:
+The SDK for [XNAT Workstation](https://github.com/NrgXnat/xnat-workstation) extensions:
 
 - the extension API's **types** (`RendererExtensionContext`, `MainExtensionContext`, …);
 - the manifest's **validator** (`validateExtensionManifest`, `apiCompatible`,
@@ -10,7 +10,7 @@ The SDK for [XNAT Workstation](https://github.com/danielmarcus/xnat-workstation)
 - **`./testing`** — Playwright helpers to run your extension's own E2E against a built app.
 
 How to write, build, test, ship and license an extension:
-[docs/extension-authoring.md](https://github.com/danielmarcus/xnat-workstation/blob/main/docs/extension-authoring.md).
+[docs/extension-authoring.md](https://github.com/NrgXnat/xnat-workstation/blob/main/docs/extension-authoring.md).
 
 The SDK's version starts with the API's: 0.6.x describes extension API 0.6.
 
@@ -39,5 +39,5 @@ cd packages/extension-api && npm publish --access public   # npm asks for the tw
 ```
 
 then, on npmjs.com, the package's Settings › Trusted publishing: GitHub Actions, repository
-`danielmarcus/xnat-workstation`, workflow `publish-sdk.yml`; and "Require two-factor
+`NrgXnat/xnat-workstation`, workflow `publish-sdk.yml`; and "Require two-factor
 authentication and disallow tokens".

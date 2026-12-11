@@ -14,16 +14,16 @@
 ## Installing
 
 Download the latest release by clicking the link for your platform in the table below. For
-older versions, check the [Releases page](https://github.com/danielmarcus/xnat-workstation/releases)
+older versions, check the [Releases page](https://github.com/NrgXnat/xnat-workstation/releases)
 on the project GitHub.
 
 | Platform | Download | Install |
 |---|---|---|
-| macOS (Apple silicon) | [`XNAT-Workstation-0.8.0-arm64.dmg`](https://github.com/danielmarcus/xnat-workstation/releases/download/v0.8.0/XNAT-Workstation-0.8.0-arm64.dmg) | Open the `.dmg` and drag **XNAT Workstation** to Applications. |
-| Windows | [`XNAT-Workstation-0.8.0-x64-setup.exe`](https://github.com/danielmarcus/xnat-workstation/releases/download/v0.8.0/XNAT-Workstation-0.8.0-x64-setup.exe) | Run it and follow the installer. |
-| Windows, without installing | [`XNAT-Workstation-0.8.0-x64-portable.exe`](https://github.com/danielmarcus/xnat-workstation/releases/download/v0.8.0/XNAT-Workstation-0.8.0-x64-portable.exe) | Run it directly; nothing is installed. Useful where you cannot install software. |
-| Linux, any distribution | [`XNAT-Workstation-0.8.0-x86_64.AppImage`](https://github.com/danielmarcus/xnat-workstation/releases/download/v0.8.0/XNAT-Workstation-0.8.0-x86_64.AppImage) | Make it executable (`chmod +x`, or the file's *Properties › Permissions*) and run it. |
-| Linux, Debian or Ubuntu | [`XNAT-Workstation-0.8.0-amd64.deb`](https://github.com/danielmarcus/xnat-workstation/releases/download/v0.8.0/XNAT-Workstation-0.8.0-amd64.deb) | Install it with your package manager, for example `sudo apt install ./XNAT-Workstation-0.8.0-amd64.deb`. |
+| macOS (Apple silicon) | [`XNAT-Workstation-0.8.0-arm64.dmg`](https://github.com/NrgXnat/xnat-workstation/releases/download/v0.8.0/XNAT-Workstation-0.8.0-arm64.dmg) | Open the `.dmg` and drag **XNAT Workstation** to Applications. |
+| Windows | [`XNAT-Workstation-0.8.0-x64-setup.exe`](https://github.com/NrgXnat/xnat-workstation/releases/download/v0.8.0/XNAT-Workstation-0.8.0-x64-setup.exe) | Run it and follow the installer. |
+| Windows, without installing | [`XNAT-Workstation-0.8.0-x64-portable.exe`](https://github.com/NrgXnat/xnat-workstation/releases/download/v0.8.0/XNAT-Workstation-0.8.0-x64-portable.exe) | Run it directly; nothing is installed. Useful where you cannot install software. |
+| Linux, any distribution | [`XNAT-Workstation-0.8.0-x86_64.AppImage`](https://github.com/NrgXnat/xnat-workstation/releases/download/v0.8.0/XNAT-Workstation-0.8.0-x86_64.AppImage) | Make it executable (`chmod +x`, or the file's *Properties › Permissions*) and run it. |
+| Linux, Debian or Ubuntu | [`XNAT-Workstation-0.8.0-amd64.deb`](https://github.com/NrgXnat/xnat-workstation/releases/download/v0.8.0/XNAT-Workstation-0.8.0-amd64.deb) | Install it with your package manager, for example `sudo apt install ./XNAT-Workstation-0.8.0-amd64.deb`. |
 
 Release builds for macOS and Windows are signed, so they open without "unidentified developer"
 warnings.

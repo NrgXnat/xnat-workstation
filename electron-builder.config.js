@@ -45,7 +45,7 @@ module.exports = {
   },
   // Another edition publishes where its configuration says — never to the open-source releases.
   publish: edition.publish ?? (edition.id === 'open-source'
-    ? { provider: 'github', owner: 'danielmarcus', repo: 'xnat-workstation', releaseType: 'release' }
+    ? { provider: 'github', owner: 'NrgXnat', repo: 'xnat-workstation', releaseType: 'release' }
     : null),
   // Rollup's platform binary reaches the tree only through a dependency's packaging slip
   // (jpeg-lossless-decoder-js lists it as optional); the app never loads it.

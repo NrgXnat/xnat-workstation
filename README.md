@@ -56,7 +56,7 @@ Downloads for macOS, Windows and Linux are on the [Releases](../../releases) pag
 Requires [Node.js](https://nodejs.org/) 20 or later.
 
 ```bash
-git clone https://github.com/danielmarcus/xnat-workstation.git
+git clone https://github.com/NrgXnat/xnat-workstation.git
 cd xnat-workstation
 npm install
 npm run dev        # Vite dev server + Electron, with hot reload

@@ -7,7 +7,7 @@
  * Where the site lives is set in ONE place, so moving the repository or adding a domain is a
  * settings change, not an edit across the guide:
  *   - DOCS_REPO  owner/name of the GitHub repository (default: the Actions repository, else
- *                danielmarcus/xnat-workstation). Used for the GitHub link, "Edit this page"
+ *                NrgXnat/xnat-workstation). Used for the GitHub link, "Edit this page"
  *                and links from the guide to files outside it.
  *   - DOCS_BASE  the path the site is served under. '/xnat-workstation/' for a GitHub Pages
  *                project site (owner.github.io/xnat-workstation/); '/' for a custom domain.
@@ -15,7 +15,7 @@
 import { defineConfig } from 'vitepress';
 import type MarkdownIt from 'markdown-it';
 
-const REPO = process.env.DOCS_REPO || process.env.GITHUB_REPOSITORY || 'danielmarcus/xnat-workstation';
+const REPO = process.env.DOCS_REPO || process.env.GITHUB_REPOSITORY || 'NrgXnat/xnat-workstation';
 const BASE = process.env.DOCS_BASE || '/xnat-workstation/';
 const BRANCH = process.env.DOCS_BRANCH || 'main';
 const REPO_URL = `https://github.com/${REPO}`;
