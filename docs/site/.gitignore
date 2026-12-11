@@ -1,0 +1,5 @@
+.vitepress/cache/
+.vitepress/dist/
+.vitepress/.temp/
+# A link to ../user-guide, made by link-guide.mjs
+guide

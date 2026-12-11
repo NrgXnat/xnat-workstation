@@ -1,0 +1,100 @@
+name: User guide site
+
+# Builds docs/user-guide into a website with VitePress (docs/site) and publishes it on GitHub
+# Pages.
+#
+#   - Pull requests and pushes that touch the guide: build only. The build fails on a link to a
+#     page that does not exist. The built site is attached to the run as an artifact.
+#   - Pushes to main, and manual runs ("Run workflow"): build and publish. A manual run from
+#     another branch publishes that branch, if the github-pages environment allows it
+#     (Settings › Environments › github-pages › Deployment branches).
+#
+# One-time setup: Settings › Pages › Build and deployment › Source: GitHub Actions.
+#
+# The site's address follows the repository: owner.github.io/<repo>/. For a custom domain,
+# set the repository variable DOCS_BASE to "/" (Settings › Secrets and variables › Actions ›
+# Variables) and add the domain under Settings › Pages.
+
+on:
+  pull_request:
+    paths:
+      - 'docs/user-guide/**'
+      - 'docs/site/**'
+      - '.github/workflows/docs-site.yml'
+  push:
+    branches:
+      - main
+    paths:
+      - 'docs/user-guide/**'
+      - 'docs/site/**'
+      - '.github/workflows/docs-site.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-site-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build user guide site
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: docs/site
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          # The full history, for each page's "last updated" date.
+          fetch-depth: 0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: docs/site/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      - name: Build
+        env:
+          DOCS_REPO: ${{ github.repository }}
+          DOCS_BASE: ${{ vars.DOCS_BASE || format('/{0}/', github.event.repository.name) }}
+        run: npm run build
+
+      - name: Upload site for Pages
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs/site/.vitepress/dist
+
+      - name: Upload site for review
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: user-guide-site
+          path: docs/site/.vitepress/dist
+          retention-days: 14
+
+  deploy:
+    name: Publish to GitHub Pages
+    if: github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v4

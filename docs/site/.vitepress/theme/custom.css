@@ -1,0 +1,34 @@
+/* Install button, just to the right of the search box in the top bar.
+ *
+ * VitePress offers a slot before the search box, not after it, so the button sits in that
+ * slot and is moved with flex order: search, then the button, then the rest of the bar. The
+ * search box normally grows to fill the bar; the button's auto right margin takes that space
+ * instead, so it stays next to the box and the menu stays at the right. */
+.VPNavBar .content-body > .search { order: 0; flex-grow: 0; }
+.VPNavBar .content-body > .install-button { order: 1; margin-left: 12px; margin-right: auto; }
+.VPNavBar .content-body > :not(.search):not(.install-button) { order: 2; }
+
+.install-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  padding: 0 14px;
+  height: 32px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 32px;
+  color: var(--vp-button-brand-text);
+  background-color: var(--vp-button-brand-bg);
+  transition: background-color 0.25s;
+}
+.install-button:hover {
+  color: var(--vp-button-brand-hover-text);
+  background-color: var(--vp-button-brand-hover-bg);
+}
+/* On a phone the bar is crowded: keep the icon, drop the word. */
+@media (max-width: 480px) {
+  .install-button { padding: 0 9px; }
+  .install-button span { display: none; }
+}
