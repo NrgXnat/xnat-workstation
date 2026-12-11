@@ -10,6 +10,7 @@
 import { test, expect } from '../../fixtures/electron-app';
 import type { Locator, Page } from '@playwright/test';
 import { loadFixture } from '../../helpers/local-fixture';
+import { waitForIdle } from '../../helpers/idle';
 
 type Snapshot = { total: number; selected: string[]; currentSliceIndex: number | null };
 type Win = {
@@ -45,7 +46,7 @@ async function loop(page: Page, fx: number, fy: number) {
     await page.mouse.move(cx + r * Math.cos(a), cy + r * Math.sin(a), { steps: 2 });
   }
   await page.mouse.up();
-  await page.waitForTimeout(500);
+  await waitForIdle(page);
   return { cx, cy, r };
 }
 
@@ -123,7 +124,7 @@ test('pasting into a locked ROI pastes nothing, and warns', async ({ page }) => 
   await page.keyboard.press('Control+c');
   await lockRow(row);
   for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowDown');
-  await page.waitForTimeout(300);
+  await waitForIdle(page);
   await page.keyboard.press('Control+v');
   await expectLockWarning(page);
   expect((await e2e(page)).total, 'nothing was pasted').toBe(1);

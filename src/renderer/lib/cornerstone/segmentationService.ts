@@ -1770,6 +1770,21 @@ registerHistoryGrouper(withHistoryGroup);
 
 export const segmentationService = {
   /**
+   * Work in progress that will change the stores or the screen shortly (E2E readiness,
+   * lib/e2e/pendingWork): a load, a save or backup being written, the undo-state refresh.
+   * Long periodic timers (autosave, backup interval) are not listed — nothing waits on them.
+   */
+  pendingWork(): string[] {
+    const out: string[] = [];
+    if (loadInProgressCount > 0) out.push('segmentation load');
+    if (manualSaveInProgress) out.push('manual save');
+    if (backupInProgress) out.push('backup');
+    if (undoStateRefreshTimer) out.push('undo-state refresh');
+    for (const id of saveQueue.inFlight()) out.push(`save ${id}`);
+    return out;
+  },
+
+  /**
    * Execute operations while suppressing dirty tracking.
    * Useful for non-user-initiated representation/style updates.
    */

@@ -15,6 +15,7 @@ import fs from 'fs';
 import { execFileSync } from 'child_process';
 import { expect, type Page } from '@playwright/test';
 import { ViewerPage } from '../pages/viewer.page';
+import { waitForIdle } from './idle';
 
 const DICOM_FIXTURES_DIR = path.resolve(__dirname, '..', 'fixtures', 'dicom');
 
@@ -92,6 +93,10 @@ export async function loadLocalDicom(page: Page, filePaths: string[], panelId = 
     .locator(`[data-testid="unified-viewport-element:${panelId}"] canvas`)
     .first()
     .waitFor({ state: 'visible', timeout: 60_000 });
+  // The canvas is visible before the series has finished arriving (images, the volume, the first
+  // renders). Start every spec from a settled app rather than from a moment that depends on the
+  // machine's speed (helpers/idle.ts).
+  await waitForIdle(page, { timeoutMs: 60_000 });
   return viewer;
 }
 

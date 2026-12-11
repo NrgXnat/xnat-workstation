@@ -84,6 +84,10 @@ export function createComputeClient(makeWorker: () => WorkerLike) {
       stop();
       c.reject(new ComputeCancelled());
     },
+    /** Whether a job is running (E2E readiness: lib/e2e/pendingWork). */
+    isBusy(): boolean {
+      return current !== null;
+    },
     /** E2E seam: slow each progress step so a solve can be watched and cancelled. */
     setThrottle(ms: number): void {
       throttleMs = ms;
