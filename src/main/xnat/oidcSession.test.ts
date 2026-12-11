@@ -149,6 +149,73 @@ describe('OidcSession', () => {
     expect(store.data.k).toBeUndefined();
   });
 
+  it('a refresh after a 401 that the provider refuses ends the session, says so once, and gives out no more tokens', async () => {
+    const onSessionEnded = vi.fn();
+    const store = memoryStore();
+    const fetch = vi.fn(async () => new Response('{"error":"invalid_grant"}', { status: 400 }));
+    const session = new OidcSession(config, { fetch, store, onSessionEnded }, { accessToken: 'AT1', refreshToken: 'RT1', expiresIn: 300 });
+
+    await expect(session.refreshIfStale('AT1')).rejects.toBeInstanceOf(OidcSessionEndedError);
+    expect(onSessionEnded).toHaveBeenCalledTimes(1);
+    expect(store.data).toEqual({});
+
+    // The access token has not expired, but the session is over.
+    await expect(session.getAccessToken()).rejects.toBeInstanceOf(OidcSessionEndedError);
+    await expect(session.refreshIfStale('AT0')).rejects.toBeInstanceOf(OidcSessionEndedError);
+    await expect(session.refresh()).rejects.toBeInstanceOf(OidcSessionEndedError);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(onSessionEnded).toHaveBeenCalledTimes(1);
+  });
+
+  it('a refresh for a request that returns a token for another server ends the session the same way', async () => {
+    let now = 1_000_000;
+    const onSessionEnded = vi.fn();
+    const store = memoryStore();
+    const fetch = vi.fn(async () => new Response(JSON.stringify({ access_token: jwt({ aud: OTHER }), refresh_token: 'RT2', expires_in: 300 }), { status: 200 }));
+    const session = new OidcSession(config, { fetch, store, now: () => now, onSessionEnded }, { accessToken: 'AT1', refreshToken: 'RT1', expiresIn: 300 });
+    now += 290 * 1000;
+
+    await expect(session.getAccessToken()).rejects.toBeInstanceOf(OidcSessionEndedError);
+    expect(onSessionEnded).toHaveBeenCalledTimes(1);
+    expect(store.data).toEqual({});
+    now -= 290 * 1000;
+    await expect(session.getAccessToken()).rejects.toBeInstanceOf(OidcSessionEndedError);
+    expect(onSessionEnded).toHaveBeenCalledTimes(1);
+  });
+
+  it('sign-out ends the session without onSessionEnded, even while a scheduled refresh is out', async () => {
+    vi.useFakeTimers();
+    const onSessionEnded = vi.fn();
+    let answerRefresh!: (r: Response) => void;
+    const fetch = vi.fn((url: string) => url === config.tokenEndpoint
+      ? new Promise<Response>((resolve) => { answerRefresh = resolve; })
+      : Promise.resolve(new Response('', { status: 200 })));
+    const session = new OidcSession(config, { fetch, store: null, onSessionEnded }, { accessToken: 'AT1', refreshToken: 'RT1', expiresIn: 300 });
+    session.startAutoRefresh();
+    await vi.advanceTimersByTimeAsync(240 * 1000);
+    expect(fetch).toHaveBeenCalledTimes(1);
+
+    await session.revoke();
+    answerRefresh(tokenResponse(2));
+    await vi.advanceTimersByTimeAsync(0);
+
+    await expect(session.getAccessToken()).rejects.toBeInstanceOf(OidcSessionEndedError);
+    expect(onSessionEnded).not.toHaveBeenCalled();
+  });
+
+  it('a refresh that fails for now (a 5xx) does not end the session', async () => {
+    const onSessionEnded = vi.fn();
+    const fetch = vi.fn()
+      .mockResolvedValueOnce(new Response('', { status: 503 }))
+      .mockResolvedValueOnce(tokenResponse(2));
+    const session = new OidcSession(config, { fetch, store: null, onSessionEnded }, { accessToken: 'AT1', refreshToken: 'RT1', expiresIn: 300 });
+
+    await expect(session.refreshIfStale('AT1')).rejects.toThrow('Token refresh failed (503)');
+    await expect(session.getAccessToken()).resolves.toBe('AT1');
+    await expect(session.refreshIfStale('AT1')).resolves.toBe('AT2');
+    expect(onSessionEnded).not.toHaveBeenCalled();
+  });
+
   it('does not keep the tokens of a refresh that returns after sign-out', async () => {
     const store = memoryStore();
     let answerRefresh!: (r: Response) => void;

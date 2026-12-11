@@ -136,7 +136,10 @@ export interface OidcSessionDeps {
   fetch: FetchLike;
   store: RefreshTokenStore | null;
   now?: () => number;
-  /** Called when a scheduled refresh finds the session over. */
+  /**
+   * Called once when a refresh ends the session: the provider refused it (400 or 401), or it
+   * returned a token for another server. Not called for `revoke()`.
+   */
   onSessionEnded?: () => void;
 }
 
@@ -173,17 +176,19 @@ export class OidcSession {
     return this.token;
   }
 
-  /** A usable access token: refreshed first when it is about to expire. */
+  /** A usable access token: refreshed first when it is about to expire. Throws once the session has ended. */
   async getAccessToken(): Promise<string> {
+    if (this.ended) throw new OidcSessionEndedError();
     if (this.now() < this.expiresAt - EXPIRY_MARGIN_MS) return this.token;
     return this.refreshIfStale(this.token);
   }
 
   /**
    * After a 401 with `usedToken`: refresh, unless another request already did, so concurrent
-   * 401s cost one refresh.
+   * 401s cost one refresh. Throws once the session has ended.
    */
   refreshIfStale(usedToken: string): Promise<string> {
+    if (this.ended) return Promise.reject(new OidcSessionEndedError());
     if (usedToken !== this.token && this.now() < this.expiresAt - EXPIRY_MARGIN_MS) return Promise.resolve(this.token);
     return this.refresh();
   }
@@ -206,12 +211,18 @@ export class OidcSession {
     if (this.ended) throw new OidcSessionEndedError();
     if (response.status === 400 || response.status === 401) {
       this.end();
+      this.deps.onSessionEnded?.();
       throw new OidcSessionEndedError();
     }
     if (!response.ok) throw new Error(`Token refresh failed (${response.status})`);
     const tokens = parseTokenResponse(await response.json().catch(() => null));
     if (this.ended) throw new OidcSessionEndedError();
-    this.apply(tokens);
+    try {
+      this.apply(tokens);
+    } catch (err) {
+      if (this.ended) this.deps.onSessionEnded?.();
+      throw err;
+    }
     this.schedule();
     return this.token;
   }
@@ -255,8 +266,7 @@ export class OidcSession {
     this.timer = setTimeout(() => {
       this.timer = null;
       this.refresh().catch((err) => {
-        if (err instanceof OidcSessionEndedError) this.deps.onSessionEnded?.();
-        else this.schedule(RETRY_AFTER_FAILURE_MS);
+        if (!(err instanceof OidcSessionEndedError)) this.schedule(RETRY_AFTER_FAILURE_MS);
       });
     }, delayMs);
   }

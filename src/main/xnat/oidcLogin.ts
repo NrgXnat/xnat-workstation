@@ -52,12 +52,16 @@ export function buildAuthorizationUrl(
 /**
  * Check the callback's state, iss (RFC 9207) and error, and return the authorization code. `iss`
  * must be present and equal the issuer, unless `issOptional` (a provider the edition lists in
- * `issuersWithoutIss`), when it is checked only if present.
+ * `issuersWithoutIss`), when it is checked only if present. A callback that carries `state`, `iss`
+ * or `code` more than once is refused.
  */
 export function readCallback(
   params: URLSearchParams,
   expected: { state: string; issuer: string; issOptional?: boolean },
 ): string {
+  if (['state', 'iss', 'code'].some((name) => params.getAll(name).length > 1)) {
+    throw new OidcLoginError('The sign-in response did not match this request.');
+  }
   if (params.get('state') !== expected.state) throw new OidcLoginError('The sign-in response did not match this request.');
   const iss = params.get('iss');
   if (iss !== null ? iss !== expected.issuer : !expected.issOptional) {

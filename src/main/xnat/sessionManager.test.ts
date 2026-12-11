@@ -797,6 +797,25 @@ describe('sessionManager browser sign-in', () => {
     });
   });
 
+  it('when a renderer request\'s refresh is refused: disconnects, tells the renderer, and sends that request with no token', async () => {
+    vi.resetModules();
+    const sessionManager = await import('./sessionManager');
+    await sessionManager.browserLogin('https://xnat.example.org');
+    const beforeSendHandler = mocks.onBeforeSendHeaders.mock.calls[0][1];
+    vi.setSystemTime(Date.now() + 10 * 60 * 1000);
+    mocks.fetch.mockResolvedValueOnce(new Response('{"error":"invalid_grant"}', { status: 400 }));
+
+    const cb = vi.fn();
+    beforeSendHandler({ url: 'https://xnat-api.example.org/data/files/1.dcm', requestHeaders: { Accept: '*/*' } }, cb);
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(cb).toHaveBeenCalledWith({ requestHeaders: { Accept: '*/*' } });
+    expect(sessionManager.isConnected()).toBe(false);
+    for (const win of mocks.windows) {
+      expect(win.webContents.send).toHaveBeenCalledWith(IPC.XNAT_SESSION_EXPIRED);
+    }
+  });
+
   it('disconnects when a scheduled refresh finds the session over', async () => {
     mocks.fetch.mockResolvedValue(new Response('{"error":"invalid_grant"}', { status: 400 }));
     vi.resetModules();

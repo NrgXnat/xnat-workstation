@@ -87,6 +87,16 @@ describe('readCallback', () => {
   });
 
   it.each([
+    ['state twice', `state=S&state=S&iss=${ISSUER}&code=abc`],
+    ['iss twice, the expected one first', `state=S&iss=${ISSUER}&iss=https://idp.attacker.example&code=abc`],
+    ['iss twice, the expected one second', `state=S&iss=https://idp.attacker.example&iss=${ISSUER}&code=abc`],
+    ['code twice', `state=S&iss=${ISSUER}&code=abc&code=def`],
+  ])('refuses %s', (_label, query) => {
+    expect(() => readCallback(new URLSearchParams(query), expected)).toThrow('The sign-in response did not match this request.');
+    expect(() => readCallback(new URLSearchParams(query), { ...expected, issOptional: true })).toThrow('did not match this request');
+  });
+
+  it.each([
     ['a different state', { state: 'X', iss: ISSUER, code: 'abc' }, 'did not match'],
     ['no state', { iss: ISSUER, code: 'abc' }, 'did not match'],
     ['a different iss', { state: 'S', iss: 'https://idp.attacker.example', code: 'abc' }, 'unexpected identity provider'],

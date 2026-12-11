@@ -600,15 +600,19 @@ function setupWebRequestInterceptor(
     (details, callback) => {
       if (bearer) {
         // A usable token: after the machine sleeps past its expiry the refresh timer has not
-        // run yet, and an image request sent with the old token would get a 401. When it
-        // cannot be refreshed, the request goes with the old one and XNAT turns it away.
+        // run yet, and an image request sent with the old token would get a 401. When the
+        // refresh fails for now, the request goes with the old one and XNAT turns it away.
+        // Once the sign-in has ended, the request goes with no token.
         const send = (token: string) =>
           callback({ requestHeaders: withBearerAuth(details.url, serverUrl, details.requestHeaders, token) });
         if (!details.url.startsWith(`${serverUrl}/`)) {
           callback({ requestHeaders: withoutBearer(details.requestHeaders) });
           return;
         }
-        bearer.getAccessToken().then(send, () => send(bearer.accessToken));
+        bearer.getAccessToken().then(send, (err) => {
+          if (err instanceof OidcSessionEndedError) callback({ requestHeaders: withoutBearer(details.requestHeaders) });
+          else send(bearer.accessToken);
+        });
         return;
       }
       electronSession.defaultSession.cookies.get({ url: details.url })
