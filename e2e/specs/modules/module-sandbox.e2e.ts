@@ -128,10 +128,15 @@ test('WebRTC fetched back from a same-origin frame reaches nothing either — ST
   const tcp = net.createServer((sock) => { connections.push(1); sock.destroy(); });
   await new Promise<void>((r) => tcp.listen(0, '127.0.0.1', r));
   const tcpPort = (tcp.address() as AddressInfo).port;
+  // Wait for the server to accept the probe, not only for the probe to connect: on macOS the
+  // client's connect callback runs first, and a probe accepted after the reset below was counted
+  // as a TURN connection.
+  const probeAccepted = new Promise<void>((r) => tcp.once('connection', () => r()));
   await new Promise<void>((resolve, reject) => {
     const probe = net.connect(tcpPort, '127.0.0.1', () => { probe.destroy(); resolve(); });
     probe.once('error', reject);
   });
+  await probeAccepted;
   const udp = dgram.createSocket('udp4');
   const datagrams: number[] = [];
   udp.on('message', (m) => datagrams.push(m.length));
