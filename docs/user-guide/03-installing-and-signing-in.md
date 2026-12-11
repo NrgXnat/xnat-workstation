@@ -1,8 +1,8 @@
 # 3. Installing and signing in
 
-> **Draft status.** Written from the code and packaging configuration on `main` (2026-12-10);
+> **Draft status.** Written from the code and packaging configuration on `main` (2026-12-11);
 > not yet walked through on a real install. The sign-in screen and the sign-out questions were
-> checked in the built app (offline). Install files are as published for v0.7.0. To
+> checked in the built app (offline). Install files are as published for v0.8.0. To
 > verify:
 > - the Releases link and the download links in *Installing*: update them for each release, and after the repository moves to the NrgXnat
 >   organisation (GitHub redirects it until then);
@@ -15,8 +15,11 @@
 >   opening the browser; and that after signing out it opens the browser again;
 > - the first-ever browser sign-in on a server that creates accounts on first login: the XNAT
 >   login window opens once — confirm what the user sees and has to do there;
-> - the sign-in provider question: its two wordings, and that **Cancel** returns to the form
+> - the sign-in provider question: its three wordings, and that **Cancel** returns to the form
 >   with no error;
+> - on a server whose sign-in provider does not identify itself (Microsoft Entra ID, for
+>   example): the *Browser sign-in is not available* message and the login-window button;
+> - after updating from 0.7, that the first sign-in goes through the browser once;
 > - what the user sees when a session expires while annotations are open (the viewer is
 >   replaced by the sign-in screen — confirm the recovery offer appears on reopening the
 >   session);
@@ -41,11 +44,11 @@ on the project GitHub.
 
 | Platform | Download | Install |
 |---|---|---|
-| macOS (Apple silicon) | [`XNAT-Workstation-0.7.0-arm64.dmg`](https://github.com/danielmarcus/xnat-workstation/releases/download/v0.7.0/XNAT-Workstation-0.7.0-arm64.dmg) | Open the `.dmg` and drag **XNAT Workstation** to Applications. |
-| Windows | [`XNAT-Workstation-0.7.0-x64-setup.exe`](https://github.com/danielmarcus/xnat-workstation/releases/download/v0.7.0/XNAT-Workstation-0.7.0-x64-setup.exe) | Run it and follow the installer. |
-| Windows, without installing | [`XNAT-Workstation-0.7.0-x64-portable.exe`](https://github.com/danielmarcus/xnat-workstation/releases/download/v0.7.0/XNAT-Workstation-0.7.0-x64-portable.exe) | Run it directly; nothing is installed. Useful where you cannot install software. |
-| Linux, any distribution | [`XNAT-Workstation-0.7.0-x86_64.AppImage`](https://github.com/danielmarcus/xnat-workstation/releases/download/v0.7.0/XNAT-Workstation-0.7.0-x86_64.AppImage) | Make it executable (`chmod +x`, or the file's *Properties › Permissions*) and run it. |
-| Linux, Debian or Ubuntu | [`XNAT-Workstation-0.7.0-amd64.deb`](https://github.com/danielmarcus/xnat-workstation/releases/download/v0.7.0/XNAT-Workstation-0.7.0-amd64.deb) | Install it with your package manager, for example `sudo apt install ./XNAT-Workstation-0.7.0-amd64.deb`. |
+| macOS (Apple silicon) | [`XNAT-Workstation-0.8.0-arm64.dmg`](https://github.com/danielmarcus/xnat-workstation/releases/download/v0.8.0/XNAT-Workstation-0.8.0-arm64.dmg) | Open the `.dmg` and drag **XNAT Workstation** to Applications. |
+| Windows | [`XNAT-Workstation-0.8.0-x64-setup.exe`](https://github.com/danielmarcus/xnat-workstation/releases/download/v0.8.0/XNAT-Workstation-0.8.0-x64-setup.exe) | Run it and follow the installer. |
+| Windows, without installing | [`XNAT-Workstation-0.8.0-x64-portable.exe`](https://github.com/danielmarcus/xnat-workstation/releases/download/v0.8.0/XNAT-Workstation-0.8.0-x64-portable.exe) | Run it directly; nothing is installed. Useful where you cannot install software. |
+| Linux, any distribution | [`XNAT-Workstation-0.8.0-x86_64.AppImage`](https://github.com/danielmarcus/xnat-workstation/releases/download/v0.8.0/XNAT-Workstation-0.8.0-x86_64.AppImage) | Make it executable (`chmod +x`, or the file's *Properties › Permissions*) and run it. |
+| Linux, Debian or Ubuntu | [`XNAT-Workstation-0.8.0-amd64.deb`](https://github.com/danielmarcus/xnat-workstation/releases/download/v0.8.0/XNAT-Workstation-0.8.0-amd64.deb) | Install it with your package manager, for example `sudo apt install ./XNAT-Workstation-0.8.0-amd64.deb`. |
 
 Release builds for macOS and Windows are signed, so they open without "unidentified developer"
 warnings.
@@ -106,11 +109,14 @@ and the **⌄** button beside the field (*Recent connections*) lists the others.
 With browser sign-in, your XNAT server names the **sign-in provider** — the service that checks
 your password, often your institution's single sign-on. Usually the provider is part of the
 server's own domain (`xnat.uni.edu` signing in through `login.uni.edu`), and the app goes
-straight ahead. In two cases it asks you first:
+straight ahead. In three cases it asks you first:
 
 - **The provider is on a different domain from the server**, the first time you sign in to that
   server. The question reads *Sign in to* server *through* provider*?* — for example "Sign in to
   xnat.uni.edu through idp.example.org?".
+- **A server you have not signed in to before names a provider you already use for another
+  server**, even one on the same domain. The question has the same title, and names the other
+  server you sign in to through that provider.
 - **A server you have signed in to before now names a different provider.** The question reads
   server *now signs in through* new provider, and reminds you which provider it used last time.
 
@@ -119,8 +125,8 @@ outside company, for example, or your XNAT administrator has told you sign-in is
 you are not sure, click **Cancel** — you return to the sign-in form with nothing signed in — and
 check with your XNAT administrator, or that you typed the server's address correctly.
 
-Once you click **Sign in**, the app remembers that the server uses that provider and does not
-ask again unless the provider changes.
+Once you click **Sign in** and the sign-in succeeds, the app remembers that the server uses that
+provider and does not ask again unless the provider changes.
 
 ### If sign-in does not work
 
@@ -128,7 +134,8 @@ ask again unless the provider changes.
 |---|---|
 | A red message under **Server**, with **Use the XNAT login window instead** | Browser sign-in failed or timed out. Read the message; then try **Sign In with XNAT** again, or click **Use the XNAT login window instead** to sign in through XNAT's own login page. |
 | The login window says the page cannot be reached | Check the address (try it in a web browser), and your network or VPN. |
-| A certificate or security warning | The server's HTTPS certificate is not trusted by your computer. Do not work around it — contact your XNAT administrator. |
+| *Could not connect securely to* server*: its security certificate …* | The message says what is wrong with the server's certificate: it is not from an authority your computer trusts, it has expired, or it was issued for a different address. Check that you typed the address correctly, and, for an expired certificate, that your computer's date and time are right. Otherwise do not work around it: contact your XNAT administrator. |
+| *Browser sign-in is not available for this server* | The server's sign-in provider does not identify itself in its replies, which the app requires for browser sign-in. Microsoft Entra ID is one such provider. Click **Use the XNAT login window instead** to sign in through XNAT's own login page. |
 | In the login window, your institution's sign-in page says sign-in from this browser is blocked (seen with Google sign-in) | Some sign-in providers refuse embedded windows. Ask your XNAT administrator whether the server can offer browser sign-in, or about an XNAT alias token. |
 | You closed the login window, or clicked **Cancel** | Nothing happens and you stay on the connect screen. Click **Sign In with XNAT** again. |
 
@@ -142,13 +149,17 @@ click **Sign In with XNAT**, and it connects without opening your browser. (Wher
 computer offers no secure storage for this — some Linux desktops — you sign in through the
 browser each time.) Signing out ends this; the next sign-in goes through the browser again.
 
+After updating from version 0.7 to 0.8, the first sign-in goes through your browser once more:
+0.8 keeps each stored sign-in for the exact server address you used, and does not reuse the
+earlier ones.
+
 While the app is open it keeps your XNAT session alive, so you are not signed out in the middle
 of a long annotation. You will be signed out if:
 
 - the XNAT server is restarted, or ends sessions on its own schedule;
 - your network connection drops long enough for the server to forget you;
-- after browser sign-in, your sign-in provider ends your session (for example, you signed out
-  of single sign-on elsewhere, or its session reached its time limit).
+- after browser sign-in, your sign-in provider ends your session or refuses to renew it (for
+  example, you signed out of single sign-on elsewhere, or its session reached its time limit).
 
 When that happens the app returns to the connect screen with **Session expired** or
 **Connection lost**. Sign in again and reopen your session. Annotations you had not saved are

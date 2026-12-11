@@ -73,8 +73,8 @@ Chapter 7 has the details; changing to a smaller layout asks the same question
 
 Hover over a project, subject or session and click the pin to keep it at hand. **Favorites** on
 the toolbar lists your pinned items and the **five most recent sessions** you opened on this
-server; choose one to jump straight to it. Pins and recents are kept on this computer, per
-server.
+server; choose one to jump straight to it. Pins and recents are kept on this computer, for each
+server and each user, so people who share a computer and a server each see their own.
 
 ## Opening the same item in XNAT's web interface
 
