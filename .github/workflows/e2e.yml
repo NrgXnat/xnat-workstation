@@ -154,7 +154,10 @@ jobs:
       # dciodvfy validates the exported SEG (transport/seg-export-roundtrip); Xvfb is the display.
       - name: Install DICOM validator and Xvfb
         run: |
-          sudo apt-get update
+          # The runner image lists Microsoft's package source, which nothing here installs from. When it
+          # refuses requests (403, as on 2026-12-11), apt-get update fails the job; drop it first.
+          sudo rm -f /etc/apt/sources.list.d/microsoft*
+          sudo apt-get update -o Acquire::Retries=3
           sudo apt-get install -y dicom3tools xvfb
 
       # Ubuntu 24.04 runners forbid unprivileged user namespaces (AppArmor), which Chromium's
