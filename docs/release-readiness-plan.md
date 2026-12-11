@@ -5,9 +5,12 @@ First drafted 2026-10-28 against `main` @ `61cce82`. **Revised 2026-10-30** agai
 (Workstream D), takes in the 24 commits merged since the first draft (§0.1), and adds guidance
 on which baseline facts to change before the release (§0.3). **Revised 2026-12-10** against
 `main` @ `3677bbd`, after **0.7.0 was released** from the personal repository (2026-11-25):
-progress so far is in "Status" below, and §0.1b lists what 0.7.0 added.
+progress so far is in "Status" below, and §0.1b lists what 0.7.0 added. **Revised 2026-12-11**
+against `main` @ `c21f341`: 0.8.0 released, then the repository moved to `NrgXnat`; §D.7
+records the after-move audit.
 Status: **in progress**. The release gate's tooling and repository rules exist and were used
-for 0.7.0; testing, review and documentation are partly started; the move (D) has not begun.
+for 0.7.0 and 0.8.0; offline E2E runs in CI; testing, review and documentation are partly
+started; the move (D) is done, its follow-ups are listed in §D.7.
 
 This plan gets the app from "feature-complete on `main`" to a release we can hand to image
 reviewers and annotators who have never used it, published from the NrgXnat organisation with
@@ -26,7 +29,7 @@ account and moving it later means doing it twice and re-proving it.
 
 ---
 
-## Status at 2026-12-10 (afternoon)
+## Status at 2026-12-11
 
 | Item | State | Where |
 |---|---|---|
@@ -36,25 +39,28 @@ account and moving it later means doing it twice and re-proving it.
 | Test-suite cleanup (another agent's plan: stable selectors, CI tiers, change classifier, signals suite) | #106–#108, #111 merged. #112 (shared change classifier) and #113 (signals suite removed) brought up to date with `main` 2026-12-10; **merging as their CI passes** | PRs #112, #113 |
 | Security review, first pass (main process, IPC, preload, module sandbox, extension host) | **Done** 2026-11-06; fixes for the top findings **merged 2026-12-10** (#121). Findings are kept **private** (the repo is public); the rest are lower severity and not scheduled | #121; ledger held privately |
 | Security review of 0.7.0's new surfaces (link opening, browser sign-in) | **Done** 2026-12-10. App-side fixes **merged** (#122: the app asks before signing in through a provider on another domain, and keeps the token on the XNAT API). One finding needs a server-side change and was reported **privately to the XNAT side** (assumed to be fixed in the plugin); the app's half (requesting a server-bound token) waits for that design | #122; private advisory |
-| Next release | **No 0.7.1 planned** (user, 2026-12-10). #121 and #122 reach users in the next release | — |
-| E2E without a GPU | **New 2026-12-10:** the WebGL specs run on a GPU-less Linux host with SwiftShader (`E2E_ELECTRON_ARGS="--use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader"` under `xvfb-run`): 17/18 transport specs passed (the 18th needs `dciodvfy`). A full offline run is measuring the rest — this makes G1 (E2E in CI on a hosted Linux runner) practical | §A.3 G1 |
-| User guide | Chapters 1–4 + glossary drafted, unverified in the app; README landing page and `docs/releasing.md` drafted. **Chapters 3–4 predate browser sign-in and links** and need both | branch `claude/user-guide-draft` (no PR) |
-| Manual test scripts, traceability matrix, G1–G13, code review partitions, `docs/` reorganisation, CHANGELOG/SECURITY/CONTRIBUTING/CODEOWNERS | Not started | — |
-| Move to NrgXnat (D) | Not started; waits for the test-suite work to settle (user, 2026-11-06). **Each release from the personal repo adds installs whose update feed must survive the move** (§D.5) | — |
+| 0.8.0 released | **Done** 2026-12-11 (tag `v0.8.0`), from the personal repository just before the move; carries #121/#122. Its installers still name `danielmarcus` as the update feed (§D.7) | GitHub release v0.8.0 |
+| #112 / #113 | **Merged** | — |
+| G1: offline E2E in CI | **Done, non-blocking.** `.github/workflows/e2e.yml` builds once, then runs `smoke` + `app` in 4 shards on `ubuntu-latest` (Xvfb + SwiftShader); `@webgpu` specs excluded. Watching for flakiness about a week, then make it required. One unexplained failure: `viewport/layout-swap` ("new sagittal panel should visibly show the structure"), not reproduced in 16 local runs; if it recurs, look at the viewport-close path that removes segmentation representations (`useViewport.ts` cleanup, #125) | `e2e.yml`, §A.3 G1 |
+| CI-found and UX fixes | **Merged**: #124 (fixes found by CI E2E), #125 (UX), #129 (per-user bookmarks and recent sessions; plain-language certificate error; fixed the `annotations/dirty-tracking-scope` spec that went red after #126) | — |
+| User guide | **Chapters 1–14 + glossary merged** to `main` (`docs/user-guide/`), with a docs site (`docs/site/`, GitHub Pages) | `docs/user-guide/` |
+| Manual test scripts | **C2 (sign-in) and C23 (opening from a link) written** (#127): `docs/testing/manual/` with a README and a run-log template. Written from the code, **not yet run**; C2-11–C2-15 need a server that offers browser sign-in. C1, C3–C22 not started | `docs/testing/manual/` |
+| Traceability matrix, G2–G13, code review partitions, `docs/` reorganisation, CHANGELOG/SECURITY/CONTRIBUTING/CODEOWNERS | Not started | — |
+| Move to NrgXnat (D) | **Done** 2026-12-11: transferred to `NrgXnat/xnat-workstation`; old URLs redirect. After-move items audited in §D.7: references, SDK publishing, bridge-release proof and a release dry run are **still open** | §D.7 |
 
-**Next, in order** (each independent of D, so none waits on the move):
+**Next, in order** (2026-12-11; the user chooses):
 
-1. ~~Security fixes~~ — merged (#121, #122); no 0.7.1.
-2. ~~Security review of the 0.7.0 surfaces~~ — done.
-3. Land #112/#113 — in progress.
-4. **G1: offline E2E in CI** on `ubuntu-latest` with Xvfb + SwiftShader, built on #112's
-   classifier: non-blocking at first to measure flakiness, then required. In progress: a full
-   offline run here sizes the job and lists what fails without a GPU.
-5. User guide: update chapters 3–4 for browser sign-in, links and the provider question, verify
-   chapters 1–4 in the running app (now possible here with SwiftShader), then chapters 5–9 (§C.2)
-   with the screenshot script (§C.4).
-6. MTS for C2 and C23 first (new in 0.7.0, least covered), then the rest (§A.2).
-7. Workstream D once 3 is done.
+1. **Finish D's follow-ups (§D.7)**: the reference-update PR (§D.2), then a `release.yml` dry
+   run and an SDK publish from the new home, then the bridge-release proof (§D.5) with the next
+   release. The reference PR is small and unblocks the rest; it is a code change, so it needs a
+   PR the user asks for.
+2. MTS for the remaining areas (C1, C3–C22), same format as `C2-authentication.md`, written from
+   the code and checked against it.
+3. G6 remainder: run `npm run test:edition` in `release.yml` on each platform before publishing.
+4. Make the E2E check required once it has run clean for about a week (from 2026-12-11).
+5. G2 (live save-to-XNAT specs, local only), G5 (crash recovery E2E), then the rest of §A.3.
+6. Decisions in §4 (release numbering, extension API version, "research use only" wording, doc
+   hosting and support channel, update-feed fallback).
 
 ---
 
@@ -790,6 +796,21 @@ GitHub redirects that to NrgXnat, so they should find releases there — but thi
 
 ---
 
+### D.7 After-move audit (2026-12-11, `main` @ `c21f341`)
+
+| Item | State |
+|---|---|
+| Transfer, redirects | **Done.** `danielmarcus/xnat-workstation` redirects to NrgXnat for web, API and git. Maintainers' clones still have the old `origin` URL: run `git remote set-url origin https://github.com/NrgXnat/xnat-workstation.git` |
+| §D.2 references | **Not done.** Still `danielmarcus`: `electron-builder.config.js:48` (the update feed), `packages/extension-api/package.json` (`repository.url`, `homepage`), `packages/extension-api/README.md` (3 places, including the trusted-publishing instructions), `README.md:59` (clone URL), `CLAUDE.md:9`, `docs/site/.vitepress/config.mts` (fallback repo when `GITHUB_REPOSITORY` is unset; CI sets it, so the published site is right), `docs/user-guide/03-installing-and-signing-in.md` (Releases link and the five 0.8.0 download links). Root `package.json` still has no `repository` / `homepage` / `bugs`. No in-app links to GitHub in `src/` |
+| Secrets and variables | **Arrived.** Repository secrets (Apple certificate, password, notarisation key; DigiCert KeyLocker) and variables (`SM_HOST`, `SM_KEYPAIR_ALIAS`) are present. Org-level secrets from NrgXnat are also visible to the repo; none share a name with ours |
+| `release` environment | **Exists**, but has **no required reviewers** (it never had any: created 2026-11-06, unchanged). `release.yml` says the job then passes on its own, so the sign-off step is not enforced. Add the release owner(s) as required reviewers — user's call (settings change) |
+| `main` ruleset | **Arrived**: no deletion, no force-push, PR required, `Test and build` required. E2E not yet required (G1) |
+| CI in the new home | CI, E2E and the docs site have run green on NrgXnat (2026-12-11). **No `release.yml` dry run yet** (§D.6) |
+| npm SDK (§D.4) | **Not done.** npm has `0.6.0` (+ `0.0.0-stage`), last changed 2026-10-30, `repository.url` = `danielmarcus`. `0.6.0` has **no provenance attestation**, and there are no `sdk-v*` tags or `publish-sdk.yml` runs — it was not published through the workflow. The trusted-publisher setting is only visible on npmjs.com (user to check). Proof is a publish from an `sdk-v*` tag in NrgXnat with provenance naming NrgXnat, after §D.2 fixes `repository.url` |
+| Update feed (§D.5) | **Transport proven, updater not.** v0.8.0 has `latest.yml`, `latest-mac.yml`, `latest-linux.yml` and blockmaps. Through the old owner's URLs, `releases.atom` (lists 0.8.0), `releases/latest` and `releases/download/v0.8.0/latest*.yml` all redirect and return 200. Still to prove on each platform: an installed 0.7.0 (and 0.6.1) actually updates to the next release. 0.8.0 installs also point at `danielmarcus` and depend on the redirect until a release built after §D.2 reaches them — **so the next release is the bridge release** |
+| Apps, webhooks | No repo webhooks. The Claude GitHub App and Claude Code environments: check in the NrgXnat org settings (not visible from the API with this token) |
+| Announce (§D.6) | Not done |
+
 ## 2. Schedule
 
 Assumes one developer driving with Claude, plus a part-time tester/annotator and an NrgXnat org
@@ -833,7 +854,8 @@ scripts) comes before it.
 1. **NrgXnat setup**: repo name (`xnat-workstation` assumed), owning team(s), who the second
    CODEOWNER is, merge style (merge commits vs squash), and who at NRG owns the Apple/DigiCert
    signing identities going forward — are they personal, WashU, or NRG?
-2. **Release number**: 1.0.0, or a 0.x public beta first. **[2026-12-10]** 0.7.0 is out from the
+2. **Release number**: 1.0.0, or a 0.x public beta first. **[2026-12-11]** 0.8.0 shipped from
+   the personal repo; the next release is the bridge release (§D.7), whatever its number. **[2026-12-10]** 0.7.0 is out from the
    personal repo; a 0.7.1 security release is proposed next. Suggest the first NrgXnat release
    be the bridge release (§D.5) — 0.8.0 or 1.0.0.
 3. **Extension API version at release**: freeze at 1.0 with the app, or stay 0.x (and say so).
