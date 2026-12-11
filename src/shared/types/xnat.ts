@@ -46,6 +46,8 @@ export interface XnatProviderConfirmation {
   providerHost: string;
   /** Set when this server signed in through a different provider before. */
   previousProviderHost?: string;
+  /** Set when this server is new and another server the user signed in to uses the same provider. */
+  otherServerHost?: string;
 }
 
 export interface XnatLoginOptions {

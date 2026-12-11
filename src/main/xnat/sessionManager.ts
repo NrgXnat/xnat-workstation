@@ -18,6 +18,7 @@ import { discoverSignIn, type FetchLike, type SignInConfig } from './oidcDiscove
 import { authorizeInBrowser, OidcLoginError } from './oidcLogin';
 import { checkSignInProvider, FileProviderMemory } from './signInProviders';
 import { EncryptedRefreshTokenStore, OidcSession, OidcSessionEndedError, type OidcSessionDeps, type RefreshTokenStore } from './oidcSession';
+import { currentEdition } from '../ipc/moduleHandlers';
 import { IPC } from '../../shared/ipcChannels';
 import { testHarness } from '../testHarness';
 import type {
@@ -48,9 +49,18 @@ export async function browserLogin(serverUrl: string, options: XnatLoginOptions 
   if (!options.useLoginWindow) {
     const config = await discoverSignIn(serverUrl, { fetch: idpFetch, override: discoveryOverride() });
     if (config) {
+      // A provider that does not advertise `iss` is used only when the edition lists it.
+      const issOptional = !config.issRequired && (currentEdition()?.issuersWithoutIss ?? []).includes(config.issuer);
+      if (!config.issRequired && !issOptional) {
+        return {
+          success: false,
+          error: `Browser sign-in is not available for this server: its sign-in provider, ${new URL(config.issuer).host}, does not identify itself in its sign-in responses.`,
+          canUseLoginWindow: true,
+        };
+      }
       const confirmProvider = checkSignInProvider(config, providerMemory(), options.confirmedProvider);
       if (confirmProvider) return { success: false, confirmProvider };
-      return signInWithBrowser(config);
+      return signInWithBrowser(config, issOptional);
     }
   }
   return loginWindow(serverUrl);
@@ -119,15 +129,28 @@ function discoveryOverride(): string | undefined {
   return app.isPackaged ? undefined : process.env.XNAT_WORKSTATION_DISCOVERY || undefined;
 }
 
+let refreshTokenStoreChecked = false;
+
 function refreshTokenStore(): RefreshTokenStore | null {
   const available = safeStorage.isEncryptionAvailable()
     && !(process.platform === 'linux' && safeStorage.getSelectedStorageBackend() === 'basic_text');
   if (!available) return null;
-  return new EncryptedRefreshTokenStore(path.join(app.getPath('userData'), 'sign-in-tokens.json'), {
+  const store = new EncryptedRefreshTokenStore(path.join(app.getPath('userData'), 'sign-in-tokens.json'), {
     isAvailable: () => safeStorage.isEncryptionAvailable(),
     encrypt: (text) => safeStorage.encryptString(text),
     decrypt: (data) => safeStorage.decryptString(data),
   });
+  if (!refreshTokenStoreChecked) {
+    refreshTokenStoreChecked = true;
+    // Keys are JSON arrays (`storeKey` in signInWithBrowser). An entry under any other key is
+    // never read, so it is deleted the first time the store is opened.
+    try {
+      store.retain((key) => key.startsWith('['));
+    } catch (err) {
+      console.warn('[sessionManager] Could not tidy the stored sign-ins:', err);
+    }
+  }
+  return store;
 }
 
 function providerMemory(): FileProviderMemory {
@@ -164,7 +187,7 @@ async function fetchBearerUsername(c: XnatClient): Promise<string | typeof NO_AC
   return text;
 }
 
-async function signInWithBrowser(config: SignInConfig): Promise<XnatLoginResult> {
+async function signInWithBrowser(config: SignInConfig, issOptional: boolean): Promise<XnatLoginResult> {
   const abort = new AbortController();
   loginAbort = abort;
   let session: OidcSession | null = null;
@@ -173,7 +196,8 @@ async function signInWithBrowser(config: SignInConfig): Promise<XnatLoginResult>
     tokenEndpoint: config.tokenEndpoint,
     revocationEndpoint: config.revocationEndpoint,
     clientId: config.clientId,
-    storeKey: `${config.issuer} ${config.clientId} ${config.apiUrl}`,
+    storeKey: JSON.stringify([config.issuer, config.clientId, config.apiUrl, config.resource]),
+    resource: config.resource,
   };
   const deps: OidcSessionDeps = {
     fetch: idpFetch,
@@ -195,6 +219,7 @@ async function signInWithBrowser(config: SignInConfig): Promise<XnatLoginResult>
         fetch: idpFetch,
         openExternal: (url) => shell.openExternal(url),
         signal: abort.signal,
+        issOptional,
       });
       session = new OidcSession(sessionConfig, deps, tokens);
       BrowserWindow.getAllWindows()[0]?.focus();
@@ -229,6 +254,7 @@ async function signInWithBrowser(config: SignInConfig): Promise<XnatLoginResult>
     resetSessionExpiredFlag();
     session.startAutoRefresh();
     setupWebRequestInterceptor();
+    providerMemory().set(config.resource, config.issuer);
 
     console.log(`[sessionManager] Browser sign-in: connected to ${connectionInfo.serverUrl} as ${username}`);
     notifyConnectionChange();
@@ -574,15 +600,19 @@ function setupWebRequestInterceptor(
     (details, callback) => {
       if (bearer) {
         // A usable token: after the machine sleeps past its expiry the refresh timer has not
-        // run yet, and an image request sent with the old token would get a 401. When it
-        // cannot be refreshed, the request goes with the old one and XNAT turns it away.
+        // run yet, and an image request sent with the old token would get a 401. When the
+        // refresh fails for now, the request goes with the old one and XNAT turns it away.
+        // Once the sign-in has ended, the request goes with no token.
         const send = (token: string) =>
           callback({ requestHeaders: withBearerAuth(details.url, serverUrl, details.requestHeaders, token) });
         if (!details.url.startsWith(`${serverUrl}/`)) {
           callback({ requestHeaders: withoutBearer(details.requestHeaders) });
           return;
         }
-        bearer.getAccessToken().then(send, () => send(bearer.accessToken));
+        bearer.getAccessToken().then(send, (err) => {
+          if (err instanceof OidcSessionEndedError) callback({ requestHeaders: withoutBearer(details.requestHeaders) });
+          else send(bearer.accessToken);
+        });
         return;
       }
       electronSession.defaultSession.cookies.get({ url: details.url })

@@ -74,21 +74,72 @@ export class EncryptedRefreshTokenStore implements RefreshTokenStore {
     delete data[key];
     this.write(data);
   }
+
+  /** Delete every entry whose key `keep` turns down. The file is rewritten only when one is deleted. */
+  retain(keep: (key: string) => boolean): void {
+    const data = this.read();
+    const kept = Object.fromEntries(Object.entries(data).filter(([key]) => keep(key)));
+    if (Object.keys(kept).length !== Object.keys(data).length) this.write(kept);
+  }
 }
 
 export interface OidcSessionConfig {
   tokenEndpoint: string;
   revocationEndpoint?: string;
   clientId: string;
-  /** Identifies the stored refresh token: issuer, client and API URL. */
+  /** Identifies the stored refresh token: a JSON array of the issuer, client, API URL, and the server URL the user opened. */
   storeKey: string;
+  /** The server URL the user opened (the RFC 9728 resource): sent as `resource` on refresh, and see `audienceMismatch`. */
+  resource: string;
+}
+
+/**
+ * `scheme://host[:port]/path?query#fragment` with the default port and any trailing slash on the
+ * path dropped, or null for a value that is not an http(s) URL.
+ */
+function normalizeHttpUrl(value: string): string | null {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
+  return `${url.origin}${url.pathname.replace(/\/+$/, '')}${url.search}${url.hash}`;
+}
+
+/**
+ * The first http(s) URL in the access token's `aud` that is not `resource`, or null. A token that
+ * is not a readable JWT, or whose `aud` names no http(s) URL (a client ID, `XNAT`), gives null.
+ * Scheme and host are compared case-insensitively, the path exactly, after dropping the default
+ * port and a trailing slash.
+ */
+export function audienceMismatch(accessToken: string, resource: string): string | null {
+  const parts = accessToken.split('.');
+  if (parts.length !== 3) return null;
+  let aud: unknown;
+  try {
+    aud = (JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8')) as { aud?: unknown })?.aud;
+  } catch {
+    return null;
+  }
+  const expected = normalizeHttpUrl(resource);
+  for (const value of Array.isArray(aud) ? aud : [aud]) {
+    if (typeof value !== 'string') continue;
+    const normalized = normalizeHttpUrl(value);
+    if (normalized !== null && normalized !== expected) return value;
+  }
+  return null;
 }
 
 export interface OidcSessionDeps {
   fetch: FetchLike;
   store: RefreshTokenStore | null;
   now?: () => number;
-  /** Called when a scheduled refresh finds the session over. */
+  /**
+   * Called once when a refresh ends the session: the provider refused it (400 or 401), or it
+   * returned a token for another server. Not called for `revoke()`.
+   */
   onSessionEnded?: () => void;
 }
 
@@ -125,17 +176,19 @@ export class OidcSession {
     return this.token;
   }
 
-  /** A usable access token: refreshed first when it is about to expire. */
+  /** A usable access token: refreshed first when it is about to expire. Throws once the session has ended. */
   async getAccessToken(): Promise<string> {
+    if (this.ended) throw new OidcSessionEndedError();
     if (this.now() < this.expiresAt - EXPIRY_MARGIN_MS) return this.token;
     return this.refreshIfStale(this.token);
   }
 
   /**
    * After a 401 with `usedToken`: refresh, unless another request already did, so concurrent
-   * 401s cost one refresh.
+   * 401s cost one refresh. Throws once the session has ended.
    */
   refreshIfStale(usedToken: string): Promise<string> {
+    if (this.ended) return Promise.reject(new OidcSessionEndedError());
     if (usedToken !== this.token && this.now() < this.expiresAt - EXPIRY_MARGIN_MS) return Promise.resolve(this.token);
     return this.refresh();
   }
@@ -151,23 +204,41 @@ export class OidcSession {
       grant_type: 'refresh_token',
       refresh_token: this.refreshToken,
       client_id: this.config.clientId,
+      resource: this.config.resource,
     });
     // Signed out while the request was out: the tokens it returns must not be kept, or the
     // rotated refresh token would be saved again after revoke() removed it.
     if (this.ended) throw new OidcSessionEndedError();
     if (response.status === 400 || response.status === 401) {
       this.end();
+      this.deps.onSessionEnded?.();
       throw new OidcSessionEndedError();
     }
     if (!response.ok) throw new Error(`Token refresh failed (${response.status})`);
     const tokens = parseTokenResponse(await response.json().catch(() => null));
     if (this.ended) throw new OidcSessionEndedError();
-    this.apply(tokens);
+    try {
+      this.apply(tokens);
+    } catch (err) {
+      if (this.ended) this.deps.onSessionEnded?.();
+      throw err;
+    }
     this.schedule();
     return this.token;
   }
 
+  /**
+   * Take new tokens. An access token whose `aud` names another server ends the session (the
+   * stored refresh token is removed and the new one is not kept) and throws.
+   */
   private apply(tokens: TokenSet): void {
+    const other = audienceMismatch(tokens.accessToken, this.config.resource);
+    if (other !== null) {
+      this.end();
+      throw new OidcSessionEndedError(
+        `The identity provider issued this sign-in for ${other}, not ${this.config.resource}. XNAT Workstation did not use it.`,
+      );
+    }
     this.token = tokens.accessToken;
     this.expiresAt = this.now() + tokens.expiresIn * 1000;
     if (tokens.refreshToken) {
@@ -195,8 +266,7 @@ export class OidcSession {
     this.timer = setTimeout(() => {
       this.timer = null;
       this.refresh().catch((err) => {
-        if (err instanceof OidcSessionEndedError) this.deps.onSessionEnded?.();
-        else this.schedule(RETRY_AFTER_FAILURE_MS);
+        if (!(err instanceof OidcSessionEndedError)) this.schedule(RETRY_AFTER_FAILURE_MS);
       });
     }, delayMs);
   }

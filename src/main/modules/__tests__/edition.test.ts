@@ -55,4 +55,14 @@ describe('validateEdition', () => {
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.errors.join('\n')).toMatch(/^devTools:/m);
   });
+
+  it('issuersWithoutIss, when present, is a list of issuer URLs', () => {
+    expect(validateEdition({ ...ok, issuersWithoutIss: [] }).ok).toBe(true);
+    expect(validateEdition({ ...ok, issuersWithoutIss: ['https://login.microsoftonline.com/tenant/v2.0'] }).ok).toBe(true);
+    for (const bad of ['https://idp.example.org', ['not a url'], ['ftp://idp.example.org'], [42]]) {
+      const r = validateEdition({ ...ok, issuersWithoutIss: bad });
+      expect(r.ok).toBe(false);
+      if (!r.ok) expect(r.errors.join('\n')).toMatch(/^issuersWithoutIss:/m);
+    }
+  });
 });

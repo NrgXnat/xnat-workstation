@@ -28,6 +28,13 @@ export function confirmSignInProvider(c: XnatProviderConfirmation): Promise<bool
       confirmLabel: 'Sign in',
     });
   }
+  if (c.otherServerHost) {
+    return showConfirmDialog({
+      title: `Sign in to ${c.serverHost} through ${c.providerHost}?`,
+      message: `You sign in to ${c.otherServerHost} through ${c.providerHost}, and ${c.serverHost} is a different server. Continue only if you know ${c.serverHost} and expected it to sign in this way: any server can name the provider of one you already use.`,
+      confirmLabel: 'Sign in',
+    });
+  }
   return showConfirmDialog({
     title: `Sign in to ${c.serverHost} through ${c.providerHost}?`,
     message: `${c.serverHost} signs in through ${c.providerHost}, which is not part of its own domain. Continue only if you expected this server to sign in this way.`,
