@@ -27,10 +27,8 @@ Each chapter starts from something you want to do. Terms the app uses in a parti
 | 12 | [Settings](12-settings.md) |
 | 13 | [Keyboard shortcuts](13-keyboard-shortcuts.md) |
 | 14 | [Troubleshooting and FAQ](14-troubleshooting.md) |
+| 15 | [Tool reference](15-tool-reference.md) — every annotation tool, mode and operation, with its tooltip, shortcut and controls |
 | — | [Glossary](glossary.md) |
-
-For the per-tool reference table (every annotation tool, its tooltip and its controls) see
-[`docs/annotation-tool-reference.md`](../annotation-tool-reference.md).
 
 ## Conventions in this guide
 
@@ -38,5 +36,10 @@ For the per-tool reference table (every annotation tool, its tooltip and its con
 - `›` is a path through menus or settings: **Settings › Updates**.
 - ⌘ is the macOS Command key. Where a shortcut differs between platforms the guide gives
   both, for example **Ctrl+Z** (**⌘Z** on macOS).
-- Notes marked *Draft status* are for the people writing and checking this guide, and are
-  removed before release.
+
+## Acknowledgements
+
+XNAT Workstation was built with contributions from the **Washington University Translational AI
+Group** at the Washington University School of Medicine, **Remya Nair** at Embark Labs, and
+**Abishek Balachandran** at MD Anderson Cancer Center, and with guidance and insights from the
+**XNAT user community**.

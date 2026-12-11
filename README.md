@@ -44,7 +44,7 @@ Downloads for macOS, Windows and Linux are on the [Releases](../../releases) pag
 
 | For | Read |
 |---|---|
-| Annotators and reviewers | [User Guide](docs/user-guide/README.md) · [Annotation tool reference](docs/annotation-tool-reference.md) |
+| Annotators and reviewers | [User Guide](docs/user-guide/README.md) · [Tool reference](docs/user-guide/15-tool-reference.md) |
 | Module authors | [Writing a module](docs/module-authoring.md) · [Module security](docs/module-security.md) |
 | Extension authors | [Writing an extension](docs/extension-authoring.md) · [Extension framework](docs/extension-framework.md) · SDK: [`@nrgxnat/workstation-extension-api`](packages/extension-api/README.md) |
 | Building an edition | [Editions](docs/editions.md) |
