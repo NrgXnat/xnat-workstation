@@ -18,6 +18,7 @@ import { test, expect } from '../../fixtures/electron-app';
 import type { Locator, Page } from '@playwright/test';
 import { loadFixture } from '../../helpers/local-fixture';
 import { clickTool } from '../../helpers/toolbox';
+import { waitForIdle } from '../../helpers/idle';
 
 type Win = { __XNAT_E2E__: {
   clearAllContainers: () => void;
@@ -150,8 +151,8 @@ test('a brush stroke on a Segmentation leaves a saved Structure and Measurement 
   await page.mouse.up();
 
   await expect.poll(() => unsaved(panel, ids), { timeout: 10_000 }).toEqual(['seg']);
-  // Let any late re-render or statistics pass arrive, then check again.
-  await page.waitForTimeout(1500);
+  // Let every late re-render and statistics pass finish, then check again.
+  await waitForIdle(page);
   expect(await unsaved(panel, ids), 'only the painted Segmentation is unsaved').toEqual(['seg']);
 });
 
@@ -170,7 +171,7 @@ test('drawing a Length marks only its Measurement, not the Structure drawn befor
     .toBe(2);
 
   await expect.poll(() => unsaved(panel, ids), { timeout: 10_000 }).toEqual(['measurement']);
-  await page.waitForTimeout(1500);
+  await waitForIdle(page);
   expect(await unsaved(panel, ids), 'only the Measurement is unsaved').toEqual(['measurement']);
 });
 

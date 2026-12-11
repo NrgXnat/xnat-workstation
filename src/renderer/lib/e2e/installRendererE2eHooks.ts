@@ -33,6 +33,7 @@ import { annotationService } from '../cornerstone/annotationService';
 import { createMockXnatApi, type MockXnatApi } from '../cornerstone/mockXnatApi';
 import { createXnatTransportService } from '../cornerstone/transportService';
 import { discardLocalAndReload } from '../cornerstone/xnatAutosaveWiring';
+import { pendingWork, waitForIdle } from './pendingWork';
 import type { TransportSaver } from '../cornerstone/transportSaver';
 import { useTransportStore } from '../../stores/transportStore';
 import * as contourRep from '../cornerstone/contourRepresentation';
@@ -199,6 +200,10 @@ declare global {
       scrollActiveViewport: (delta: number) => void;
       /** Whether a unified viewport has a cached source volume (ready for a derived labelmap). */
       isUnifiedVolumeReady: () => boolean;
+      /** What is still in progress (renders, loads, compute, saves) — empty when idle (lib/e2e/pendingWork). */
+      getPendingWork: () => string[];
+      /** Resolve once nothing has been pending for a few frames (e2e/helpers/idle.ts). */
+      waitForIdle: (opts?: { timeoutMs?: number; quietFrames?: number }) => Promise<{ idle: boolean; pending: string[]; ms: number }>;
       /** Cornerstone tools still bound to the primary button (should always be exactly 1). */
       toolsBoundToPrimary: () => string[];
       /** Remove all segmentations (test isolation in the worker-scoped app). */
@@ -835,6 +840,8 @@ export function installRendererE2eHooks(): void {
     scrollActiveViewport: (delta: number) =>
       viewportService.scroll(useViewerStore.getState().activeViewportId, delta),
     toolsBoundToPrimary: () => unifiedToolService.toolsBoundToPrimary(),
+    getPendingWork: () => pendingWork(),
+    waitForIdle: (opts?: { timeoutMs?: number; quietFrames?: number }) => waitForIdle(opts),
     isUnifiedVolumeReady: () => {
       for (const vp of unifiedToolService.getViewportIds()) {
         const ee = getEnabledElementByViewportId(vp) as

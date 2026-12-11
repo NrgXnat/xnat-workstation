@@ -13,6 +13,7 @@ import type { Locator, Page } from '@playwright/test';
 import { loadFixture } from '../../helpers/local-fixture';
 import { clickTool } from '../../helpers/toolbox';
 import { expectSlidersOnTheirValues, openOperation } from '../../helpers/operations';
+import { waitForIdle } from '../../helpers/idle';
 
 type Win = {
   __XNAT_E2E__: {
@@ -51,7 +52,7 @@ async function drag(page: Page, path: Array<[number, number]>) {
 /** Fill a disc (Contour Fill, freehand) of radius r round (cx, cy). */
 async function disc(page: Page, cx: number, cy: number, r: number) {
   await drag(page, Array.from({ length: 49 }, (_, k) => [cx + r * Math.cos((2 * Math.PI * k) / 48), cy + r * Math.sin((2 * Math.PI * k) / 48)] as [number, number]));
-  await page.waitForTimeout(300);
+  await waitForIdle(page);
 }
 
 async function open(page: Page, fixture = 'ct-axial-anatomy') {

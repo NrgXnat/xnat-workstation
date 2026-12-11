@@ -124,6 +124,25 @@ XNAT_TEST_SCAN=                  # optional
   specs fail with a setup message when the data is missing, rather than skipping.
 - The live specs are read-only: nothing is written to the server.
 
+## Waiting, and a clean app
+
+CI runs these specs on machines with no GPU, several times slower than a laptop. A spec that
+guesses how long something takes fails there.
+
+- **Wait for the app, not the clock.** After an action whose effect arrives later (a stroke, a
+  load, scrolling, an operation, a save), call `waitForIdle(page)` from `helpers/idle.ts`. The app
+  reports what it is still doing (`src/renderer/lib/e2e/pendingWork.ts`: queued renders, image
+  and volume loads, compute jobs, saves), and the wait ends once nothing has been pending for a
+  few frames. If it times out, it fails with the list of what never finished. Do not add
+  `page.waitForTimeout` for this. A fixed pause is a guess, and the guesses ran short on CI.
+  `loadFixture` and the other load helpers already end with this wait.
+- **Read once.** Keep the value a poll returned; do not read it again after the poll. A second
+  read of a canvas or an outline can land mid-redraw and come back null.
+- **Every test starts clean.** One app serves a whole run or shard. Before each test the fixture
+  clears the renderer's storage (settings, remembered choices) and the profile's backups and
+  checkpoints, then reloads the renderer (`resetState` in `fixtures/electron-app.ts`). A spec does
+  not need to undo its settings, and must not rely on another spec's.
+
 ## E2E and CI
 
 [`e2e.yml`](../../.github/workflows/e2e.yml) runs offline specs (smoke + app) on runners with no
