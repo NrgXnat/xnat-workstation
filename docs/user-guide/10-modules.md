@@ -1,12 +1,5 @@
 # 10. Modules
 
-> **Draft status.** Written from the code on `main` (2026-12-10) and checked in the built app:
-> installing an unsigned module (the *Intensity threshold* example) through **Install module…**,
-> its confirmation, the installed list, and running it from the Operation menu through to
-> **Commit**. Not checked: a packaged release, where the open-source edition's two example
-> modules should appear as **Bundled**; installing a signed module and adding a trusted
-> publisher; turning off **Allow community modules**; the **Refused** state.
-
 A **module** is an add-on segmentation method — an algorithm someone has packaged so that it
 runs inside XNAT Workstation. Installed modules appear as operations: under **Modules** in the
 Annotations side panel's **Operation** menu, next to the built-in ones. They work like any other

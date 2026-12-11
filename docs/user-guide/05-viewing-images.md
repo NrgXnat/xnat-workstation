@@ -1,12 +1,5 @@
 # 5. Viewing images
 
-> **Draft status.** Written from the code on `main` (2026-12-10) and checked in the built app
-> with the offline test data (a synthetic CT phantom, opened with **Import**): toolbar labels,
-> overlays, window/level presets, every keyboard shortcut in the table except cine (Space),
-> Hide PHI (⇧H) and the Q probe, and the DICOM tags panel. Screenshots are from that build. To
-> verify on a real install: the toolbar at a typical laptop width (labels fold away as the
-> window narrows — see *The toolbar*); cine playback on a real multi-frame series; ⇧H and Q.
-
 This chapter covers everything you do to *look at* a scan: moving through slices, window and
 level, zoom and pan, the overlays, and the DICOM header. Opening a scan is in
 [chapter 4](04-finding-and-opening-images.md); several viewports and multi-planar views (MPR) are in

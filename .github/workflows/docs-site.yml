@@ -24,9 +24,6 @@ on:
   push:
     branches:
       - main
-      # TEMPORARY, for reviewing the draft guide before it merges: pushes to the draft branch
-      # publish it too. Remove this line before merging the branch into main.
-      - claude/user-guide-draft
     paths:
       - 'docs/user-guide/**'
       - 'docs/site/**'

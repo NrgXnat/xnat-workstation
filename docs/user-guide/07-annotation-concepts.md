@@ -1,11 +1,5 @@
 # 7. Annotation concepts
 
-> **Draft status.** Written from the code on `main` (2026-12-10) and checked in the built app
-> with the offline test data: the three create buttons and default names, the row controls and
-> their tooltips, the cross-panel pill, the unsaved indicator and the leave dialog. Not checked
-> against a live server: the scan IDs annotations are saved under (from the code — see chapter
-> 2), and the leave dialog's wording when it names an XNAT scan or session.
-
 Two ideas run through everything in this chapter: the app treats segmentations, contours and
 measurements as three **peers** with the same controls, and an annotation **belongs to the scan
 it was drawn on**.

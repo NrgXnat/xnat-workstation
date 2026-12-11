@@ -1,10 +1,5 @@
 # 14. Troubleshooting and FAQ
 
-> **Draft status.** Collected from chapters 3–13 and the behaviour seen while checking them in
-> the built app (2026-12-10). The entries about saving, sign-in and recovery depend on a live
-> XNAT server and have not been checked against one. Add to it from support questions as they
-> come in.
-
 Sign-in problems have their own table in
 [chapter 3](03-installing-and-signing-in.md#if-sign-in-does-not-work).
 

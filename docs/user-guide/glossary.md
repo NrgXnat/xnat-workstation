@@ -1,7 +1,5 @@
 # Glossary
 
-> **Draft status.** Complete for chapters 1–14.
-
 Terms are grouped by where they come from. **App** terms have a specific meaning in XNAT
 Workstation that may differ from other tools.
 

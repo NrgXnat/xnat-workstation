@@ -1,13 +1,5 @@
 # 9. Saving to XNAT, recovery and export
 
-> **Draft status.** Written from the code on `main` (2026-12-10). Checked in the built app with
-> the offline test data and the test harness's stand-in for XNAT: the save button and row
-> states, the unsaved-annotations dialog, approval, the container menu, the toolbar **Export**
-> menu and **Settings › File Backup**. Needs checking against a live server: saving (the scan
-> that appears in XNAT and its ID), reopening saved annotations, a version conflict, **Delete
-> from XNAT…**, the *Recover backup* prompt and the unsaved-sessions banner, and each export
-> command's output file.
-
 Nothing you draw is in XNAT until it is saved. This chapter covers saving, approval, what
 happens if the app or the connection fails, and getting annotations out as files.
 

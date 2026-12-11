@@ -1,13 +1,5 @@
 # 6. Layouts, multiple viewports and MPR
 
-> **Draft status.** Written from the code on `main` (2026-12-10) and checked in the built app
-> with the offline test data: the layout menu and keys, loading into a second viewport, the
-> same scan in two viewports, the MPR layout and crosshair syncing, and which display settings
-> stay per viewport. Not checked: opening MPR by Shift-clicking a scan in the XNAT browser
-> (needs a live server — the MPR layout itself was opened directly); the 3D view in MPR's
-> fourth viewport, which could not be judged in the test environment (no graphics processor) —
-> check that it renders and that rotate / zoom / pan work as described.
-
 ## Choosing a layout
 
 Click the layout button on the toolbar — it shows the current layout, for example **1×1** — and

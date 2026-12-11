@@ -1,12 +1,5 @@
 # 11. Extensions
 
-> **Draft status.** Written from the code on `main` (2026-12-10). The open-source edition ships
-> no extensions. **Settings › Extensions** was checked in the built app with the repository's
-> example extension, which could not become active in the test environment (it needs the
-> computer's secure storage). To verify, in an edition with an active extension: the sidebar
-> tab, a toolbar item, a full-window view and **← Back to viewer**, an extension's settings
-> page, its commands in ⌘K and its keys in **Settings › Hotkeys**.
-
 Some editions of XNAT Workstation — versions built and distributed by a particular
 organisation — include **extensions**: additional features built on the app, such as a worklist
 of cases to review. Extensions come with the edition you installed; you do not install them

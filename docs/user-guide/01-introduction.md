@@ -1,7 +1,5 @@
 # 1. Introduction
 
-> **Draft status.** Written from the code on `main` (2026-11-06).
-
 ## What XNAT Workstation is
 
 XNAT Workstation is a desktop application for **reviewing and annotating medical images that

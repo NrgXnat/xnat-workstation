@@ -1,11 +1,5 @@
 # 13. Keyboard shortcuts
 
-> **Draft status.** From `src/renderer/lib/hotkeys/defaultHotkeyMap.ts` and the code that
-> handles keys in particular situations (`main`, 2026-12-10). The viewing keys, layout keys,
-> annotation keys, undo, copy, paste and delete, the ⌘K finder and naming by typing were
-> checked in the built app (chapters 5 and 8). Not checked: Space and Shift+Space during a
-> flythrough, Q, the Interpolate anchor keys, and Esc in an extension's full-window view.
-
 Shortcuts act on the **active viewport**. None of them fire while you are typing in a text field
 — a filter, a name, a number — so typing never sets off a tool. Every shortcut in the first
 table can be changed in **Settings › Hotkeys** ([chapter 12](12-settings.md#hotkeys)); the

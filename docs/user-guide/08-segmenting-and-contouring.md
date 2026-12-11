@@ -1,15 +1,5 @@
 # 8. Segmenting, contouring and measuring
 
-> **Draft status.** Written from the code on `main` (2026-12-10) and checked in the built app
-> with the offline test data: creating each annotation type, naming by typing, the Brush, the
-> Segmentation toolbox families and modes, the Structure and Measurement toolboxes, the
-> Operation menu and the Cleanup drawer, the ⌘K finder, Select with Delete / copy / paste and
-> undo, and measuring without a Measurement container. Not exercised: running an operation's
-> preview through to **Commit** (⏎ / ⎋ / hold **\\** are from the code), Region and Region+
-> (they need WebGPU, which the test environment lacks), Level Trace, Seeded segmentation,
-> Region competition, Propagate, Interpolate, 3D QC, the flythrough, checkpoints, and dragging
-> a selection to move it.
-
 Chapter 7 explains *containers*, *members* and the *active member*. This chapter is the
 hands-on part: making an annotation, drawing in it, and correcting it.
 

@@ -1,10 +1,5 @@
 # 2. XNAT Overview
 
-> **Draft status.** XNAT concepts are standard; the app-specific parts (scan numbering, where
-> annotations appear) are from the code on `main` (2026-11-06) and have not yet been checked
-> by saving to a live server. To verify: the SR scan type shown in the XNAT web UI; how a
-> second annotation of the same scan is numbered in practice.
-
 XNAT is an open-source imaging informatics platform: a server, usually run by your institution
 or research group, that stores imaging data, the information about who and what it came from,
 and who may see it. XNAT Workstation is a client for it, in the same way an email program is a

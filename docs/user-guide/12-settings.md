@@ -1,11 +1,5 @@
 # 12. Settings
 
-> **Draft status.** Written from the code on `main` (2026-12-10) and checked in the built app:
-> every page's controls and wording, and a hotkey override (set, used, and the default no
-> longer active). Not checked: **Updates** in a packaged release (a development build reports
-> that updates are unavailable), the **Issue Report** text itself, and **Reset All
-> Preferences**.
-
 Open Settings with the gear at the right end of the toolbar, or, before signing in, the gear
 at the top right of the sign-in screen. Settings are kept on this computer, separately for each
 edition of the app, and apply to every server you use.

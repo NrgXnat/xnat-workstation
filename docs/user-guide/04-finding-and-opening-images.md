@@ -1,18 +1,5 @@
 # 4. Finding and opening images
 
-> **Draft status.** Written from the code on `main` (2026-11-06; links section 2026-12-10). The
-> XNAT browser needs a live server, so only **Import**, the leave dialog and the filter
-> placeholders were checked in the built app (2026-12-10). To verify: each link case in *Opening a session from a
-> link* — with an installed build, open an `xnat-workstation://open?…` link (a) while signed in
-> to its server, (b) while signed out, (c) for a server not in the recent list (the question
-> **Open a session from** host**?**), (d) while signed in to another server (**Switch to …?**);
-> that the browser's own "open this app?" prompt appears first; the **Don't open it** link on
-> the sign-in screen; the toasts for a missing session and for a scan that is not an image
-> scan; whether clicking a scan loads into the active viewport or replaces
-> the whole layout; where the session-level "open all" action is, if any; that dropping a
-> *folder* of DICOM files is not supported (the code accepts files, not folders) — if so, say
-> it plainly here and consider fixing it; the exact icons for pin and "open in XNAT".
-
 ## The XNAT browser
 
 The browser in the sidebar follows XNAT's hierarchy (chapter 2): **projects › subjects ›

@@ -1,30 +1,5 @@
 # 3. Installing and signing in
 
-> **Draft status.** Written from the code and packaging configuration on `main` (2026-12-11);
-> not yet walked through on a real install. The sign-in screen and the sign-out questions were
-> checked in the built app (offline). Install files are as published for v0.8.0. To
-> verify:
-> - the Releases link and the download links in *Installing*: update them for each release, and after the repository moves to the NrgXnat
->   organisation (GitHub redirects it until then);
-> - the exact Gatekeeper (macOS) and SmartScreen (Windows) wording, if any, on first launch;
-> - browser sign-in against a server that publishes it: the form shows **Continue in your
->   browser** / *Sign in at …, then come back here.*, the button reads **Waiting for your
->   browser...**, the browser shows a short "Signed in" page, and the app comes to the front by
->   itself;
-> - that quitting and restarting the app, then clicking **Sign In with XNAT**, connects without
->   opening the browser; and that after signing out it opens the browser again;
-> - the first-ever browser sign-in on a server that creates accounts on first login: the XNAT
->   login window opens once — confirm what the user sees and has to do there;
-> - the sign-in provider question: its three wordings, and that **Cancel** returns to the form
->   with no error;
-> - on a server whose sign-in provider does not identify itself (Microsoft Entra ID, for
->   example): the *Browser sign-in is not available* message and the login-window button;
-> - after updating from 0.7, that the first sign-in goes through the browser once;
-> - what the user sees when a session expires while annotations are open (the viewer is
->   replaced by the sign-in screen — confirm the recovery offer appears on reopening the
->   session);
-> - the memory guidance, which is an estimate, not a measurement.
-
 ## System requirements
 
 - **macOS** on Apple silicon (M1 or later), **Windows** 10 or 11 (64-bit, x64), or **Linux**
