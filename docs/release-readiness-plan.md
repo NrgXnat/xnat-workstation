@@ -7,7 +7,7 @@ on which baseline facts to change before the release (§0.3). **Revised 2026-12-
 `main` @ `3677bbd`, after **0.7.0 was released** from the personal repository (2026-11-25):
 progress so far is in "Status" below, and §0.1b lists what 0.7.0 added. **Revised 2026-12-11**
 against `main` @ `c21f341`: 0.8.0 released, then the repository moved to `NrgXnat`; §D.7
-records the after-move audit.
+records the after-move audit, updated after #136 (`main` @ `bd53fde`).
 Status: **in progress**. The release gate's tooling and repository rules exist and were used
 for 0.7.0 and 0.8.0; offline E2E runs in CI; testing, review and documentation are partly
 started; the move (D) is done, its follow-ups are listed in §D.7.
@@ -46,14 +46,13 @@ account and moving it later means doing it twice and re-proving it.
 | User guide | **Chapters 1–14 + glossary merged** to `main` (`docs/user-guide/`), with a docs site (`docs/site/`, GitHub Pages) | `docs/user-guide/` |
 | Manual test scripts | **C2 (sign-in) and C23 (opening from a link) written** (#127): `docs/testing/manual/` with a README and a run-log template. Written from the code, **not yet run**; C2-11–C2-15 need a server that offers browser sign-in. C1, C3–C22 not started | `docs/testing/manual/` |
 | Traceability matrix, G2–G13, code review partitions, `docs/` reorganisation, CHANGELOG/SECURITY/CONTRIBUTING/CODEOWNERS | Not started | — |
-| Move to NrgXnat (D) | **Done** 2026-12-11: transferred to `NrgXnat/xnat-workstation`; old URLs redirect. After-move items audited in §D.7: references, SDK publishing, bridge-release proof and a release dry run are **still open** | §D.7 |
+| Move to NrgXnat (D) | **Done** 2026-12-11: transferred to `NrgXnat/xnat-workstation`; old URLs redirect (the docs site does not). References updated (#136, merged 2026-12-11). Still open (§D.7): SDK publish, release dry run, bridge-release proof, `release` environment reviewers, announcement | §D.7 |
 
 **Next, in order** (2026-12-11; the user chooses):
 
-1. **Finish D's follow-ups (§D.7)**: the reference-update PR (§D.2), then a `release.yml` dry
-   run and an SDK publish from the new home, then the bridge-release proof (§D.5) with the next
-   release. The reference PR is small and unblocks the rest; it is a code change, so it needs a
-   PR the user asks for.
+1. **Finish D's follow-ups (§D.7)**: ~~the reference-update PR (§D.2)~~ — merged (#136); next a
+   `release.yml` dry run and an SDK publish from the new home, then the bridge-release proof
+   (§D.5) with the next release.
 2. MTS for the remaining areas (C1, C3–C22), same format as `C2-authentication.md`, written from
    the code and checked against it.
 3. G6 remainder: run `npm run test:edition` in `release.yml` on each platform before publishing.
@@ -800,16 +799,17 @@ GitHub redirects that to NrgXnat, so they should find releases there — but thi
 
 | Item | State |
 |---|---|
-| Transfer, redirects | **Done.** `danielmarcus/xnat-workstation` redirects to NrgXnat for web, API and git. Maintainers' clones still have the old `origin` URL: run `git remote set-url origin https://github.com/NrgXnat/xnat-workstation.git` |
-| §D.2 references | **Not done.** Still `danielmarcus`: `electron-builder.config.js:48` (the update feed), `packages/extension-api/package.json` (`repository.url`, `homepage`), `packages/extension-api/README.md` (3 places, including the trusted-publishing instructions), `README.md:59` (clone URL), `CLAUDE.md:9`, `docs/site/.vitepress/config.mts` (fallback repo when `GITHUB_REPOSITORY` is unset; CI sets it, so the published site is right), `docs/user-guide/03-installing-and-signing-in.md` (Releases link and the five 0.8.0 download links). Root `package.json` still has no `repository` / `homepage` / `bugs`. No in-app links to GitHub in `src/` |
+| Transfer, redirects | **Done.** `danielmarcus/xnat-workstation` redirects to NrgXnat for web, API and git. The user's clone now points at NrgXnat (2026-12-11); other maintainers: run `git remote set-url origin https://github.com/NrgXnat/xnat-workstation.git` |
+| §D.2 references | **Done** — #136, merged 2026-12-11 (merge commit `bd53fde`): update-feed owner in `electron-builder.config.js`, SDK `repository.url` / `homepage` and README, `README.md`, `CLAUDE.md`, the docs site's fallback repo, the user guide's Releases and 0.8.0 download links (all checked to return 200), and `repository` / `homepage` / `bugs` added to `package.json`. `grep -rn danielmarcus` on `main` now finds only historical PR merge messages. `test:edition` passed (5/5) before merging; the packaged update-feed file (`app-update.yml`) is only produced by a real release build, so the new owner in it is first visible in the bridge release |
 | Secrets and variables | **Arrived.** Repository secrets (Apple certificate, password, notarisation key; DigiCert KeyLocker) and variables (`SM_HOST`, `SM_KEYPAIR_ALIAS`) are present. Org-level secrets from NrgXnat are also visible to the repo; none share a name with ours |
 | `release` environment | **Exists**, but has **no required reviewers** (it never had any: created 2026-11-06, unchanged). `release.yml` says the job then passes on its own, so the sign-off step is not enforced. Add the release owner(s) as required reviewers — user's call (settings change) |
 | `main` ruleset | **Arrived**: no deletion, no force-push, PR required, `Test and build` required. E2E not yet required (G1) |
 | CI in the new home | CI, E2E and the docs site have run green on NrgXnat (2026-12-11). **No `release.yml` dry run yet** (§D.6) |
-| npm SDK (§D.4) | **Not done.** npm has `0.6.0` (+ `0.0.0-stage`), last changed 2026-10-30, `repository.url` = `danielmarcus`. `0.6.0` has **no provenance attestation**, and there are no `sdk-v*` tags or `publish-sdk.yml` runs — it was not published through the workflow. The trusted-publisher setting is only visible on npmjs.com (user to check). Proof is a publish from an `sdk-v*` tag in NrgXnat with provenance naming NrgXnat, after §D.2 fixes `repository.url` |
-| Update feed (§D.5) | **Transport proven, updater not.** v0.8.0 has `latest.yml`, `latest-mac.yml`, `latest-linux.yml` and blockmaps. Through the old owner's URLs, `releases.atom` (lists 0.8.0), `releases/latest` and `releases/download/v0.8.0/latest*.yml` all redirect and return 200. Still to prove on each platform: an installed 0.7.0 (and 0.6.1) actually updates to the next release. 0.8.0 installs also point at `danielmarcus` and depend on the redirect until a release built after §D.2 reaches them — **so the next release is the bridge release** |
+| npm SDK (§D.4) | **Not done.** npm has `0.6.0` (+ `0.0.0-stage`), last changed 2026-10-30, `repository.url` = `danielmarcus`. `0.6.0` has **no provenance attestation**, and there are no `sdk-v*` tags or `publish-sdk.yml` runs — it was not published through the workflow. The trusted-publisher setting is only visible on npmjs.com (user to check). Proof is a publish from an `sdk-v*` tag in NrgXnat with provenance naming NrgXnat, now that `repository.url` names NrgXnat (#136) |
+| Update feed (§D.5) | **Transport proven, updater not.** v0.8.0 has `latest.yml`, `latest-mac.yml`, `latest-linux.yml` and blockmaps. Through the old owner's URLs, `releases.atom` (lists 0.8.0), `releases/latest` and `releases/download/v0.8.0/latest*.yml` all redirect and return 200. Still to prove on each platform: an installed 0.7.0 (and 0.6.1) actually updates to the next release. 0.8.0 installs also point at `danielmarcus` and depend on the redirect until a release built after §D.2 (#136) reaches them — **so the next release is the bridge release** |
 | Apps, webhooks | No repo webhooks. The Claude GitHub App and Claude Code environments: check in the NrgXnat org settings (not visible from the API with this token) |
-| Announce (§D.6) | Not done |
+| Docs site | **Moved** to `https://nrgxnat.github.io/xnat-workstation/` (GitHub Pages, published by the "User guide site" workflow on each push to `main`; last from `bd53fde`). **GitHub does not redirect Pages across a transfer**: `danielmarcus.github.io/xnat-workstation/` now returns 404, so any outside link to it is broken |
+| Announce (§D.6) | Not done. Include the new docs-site address with the repository's, and update outside links to both |
 
 ## 2. Schedule
 
