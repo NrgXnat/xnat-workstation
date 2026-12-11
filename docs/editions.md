@@ -45,6 +45,7 @@ signature. See [module-authoring.md](module-authoring.md) for modules themselves
 | `devTools` | Optional, default `true`: `false` removes developer tools from the packaged app (the open-source edition keeps them; an edition with licensed extensions turns them off) |
 | `testHarness` | Optional, default `false`: `true` makes the packaged app honour `E2E_TESTING=1` (Chromium's stand-in keychain, `ext.testing`). Only for test editions such as `npm run test:edition`'s; any other packaged app ignores the variable, so a user cannot switch extensions into test mode |
 | `extensions` | Optional: extension directories, relative to the configuration file — see [extension-authoring.md](extension-authoring.md). Each is checked and copied **into the app archive**; one the app would refuse fails the build |
+| `issuersWithoutIss` | Optional: browser sign-in providers (issuer URLs, exactly as their discovery documents give them) whose sign-in responses may leave out `iss`. A provider that does not advertise `iss` and is not listed here is not used for browser sign-in: its servers use the login window ([authentication.md](authentication.md#the-browser-flow)). Listing an issuer means trusting its provider configuration and endpoints, because its sign-in responses can't be checked for `iss` |
 | `publish` | Optional: electron-builder's `publish` configuration for this edition (none by default) |
 
 ## Building

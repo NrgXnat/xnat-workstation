@@ -29,7 +29,7 @@ interface E2EHooks {
   installFakeXnatScanApi: (config: { sessionId: string; scans: unknown[]; filesByScanId: Record<string, string> }) => void;
   setFakeXnatScanFile: (scanId: string, base64: string) => void;
   restoreXnatScanApi: () => void;
-  installMockXnatTransport: () => void;
+  installMockXnatTransport: (opts?: { autosave?: boolean }) => void;
   injectTransportConflict: () => void;
   flushContainerSave: (id: string) => Promise<void>;
   getTransportEntry: (id: string) => { phase: string; errorKind?: string; versionToken?: string } | null;
@@ -164,7 +164,7 @@ test('Discard local throws the local edits away and reloads the server version i
   await expect.poll(() => hook<number>(page, 'getPaintedVoxelCount'), { timeout: 10_000 }).toBe(versionB.voxelsBefore);
 
   // Save once through the mock transport → the container now has a server version.
-  await hook(page, 'installMockXnatTransport');
+  await hook(page, 'installMockXnatTransport', { autosave: true });
   await hook(page, 'flushContainerSave', segId);
   await expect.poll(async () => (await hook<{ phase: string } | null>(page, 'getTransportEntry', segId))?.phase, { timeout: 10_000 }).toBe('idle');
 

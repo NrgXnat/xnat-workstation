@@ -4,13 +4,17 @@
  * Launches the built Electron app and provides `electronApp` + `page` fixtures.
  * The app must be compiled first (`npm run build`).
  *
- * The `electronApp` fixture is worker-scoped — one Electron instance is shared
- * across all tests in a spec file, avoiding the cost of relaunching for each test.
+ * The `electronApp` fixture is worker-scoped: one Electron instance serves every test the worker
+ * runs — with `workers: 1`, a whole run or CI shard, across spec files — so nothing is paid to
+ * relaunch per test. `resetState` (below) gives every test a clean app anyway.
  */
 import { test as base, _electron, type ElectronApplication, type Page } from '@playwright/test';
 import path from 'path';
 import os from 'os';
 import fs from 'fs';
+
+/** Each app's throwaway profile folder (its --user-data-dir), for the per-test reset. */
+const profileDirs = new WeakMap<ElectronApplication, string>();
 
 export type ElectronFixtures = {
   electronApp: ElectronApplication;
@@ -67,6 +71,7 @@ export const test = base.extend<
       },
     });
 
+    profileDirs.set(app, userDataDir);
     await use(app);
 
     // Force-kill the Electron process tree. A graceful app.close() can hang
@@ -108,7 +113,14 @@ export const test = base.extend<
   // live `auth` specs re-detect their main-process session on reload, so both
   // survive it. It fails the test only when the renderer does not boot again — that used to
   // be swallowed, and surfaced later as an unrelated failure in the test's first action.
-  resetState: [async ({ electronApp }, use) => {
+  //
+  // A reload does not touch what the app has saved, so that is cleared first: the renderer's
+  // localStorage and sessionStorage (settings, the remembered sidebar tab, recent servers) and the
+  // profile's local backups and checkpoints. One app serves a whole shard, so without this a
+  // setting changed, or a backup left, by one spec reached every spec after it — and which specs
+  // share a shard changes as specs are added, so the failures moved around. The live `auth` specs
+  // keep their storage: they carry a signed-in server between tests.
+  resetState: [async ({ electronApp }, use, testInfo) => {
     let win: Page;
     try {
       win = await electronApp.firstWindow();
@@ -122,6 +134,18 @@ export const test = base.extend<
     // incapable of observing the app's real startup mode — and it shipped defaulting
     // to erase while every spec passed. The mode is session state now (not persisted),
     // so the reload below resets it on its own and nothing needs faking.
+    if (testInfo.project.name !== 'auth') {
+      await win.evaluate(() => {
+        try { localStorage.clear(); } catch { /* no storage: nothing to clear */ }
+        try { sessionStorage.clear(); } catch { /* as above */ }
+      }).catch(() => { /* page mid-navigation: the reload below still runs */ });
+      const profile = profileDirs.get(electronApp);
+      if (profile) {
+        for (const dir of ['backups', 'checkpoints']) {
+          fs.rmSync(path.join(profile, dir), { recursive: true, force: true });
+        }
+      }
+    }
     await win.reload({ waitUntil: 'load' });
     // Wait until the renderer has actually BOOTED — not just hit DOMContentLoaded.
     // The E2E hooks install synchronously at module load (main.tsx, BEFORE React

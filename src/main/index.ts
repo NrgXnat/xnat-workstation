@@ -1,4 +1,4 @@
-import { app, BrowserWindow, Menu, nativeImage, ipcMain, protocol, shell } from 'electron';
+import { app, BrowserWindow, Menu, nativeImage, ipcMain, protocol, safeStorage, shell } from 'electron';
 import path from 'path';
 import { registerAuthHandlers } from './ipc/authHandlers';
 import { registerProxyHandlers } from './ipc/proxyHandlers';
@@ -41,8 +41,14 @@ const PRODUCT_NAME = currentEdition()?.productName ?? 'XNAT Workstation';
 // Under a test harness, secure storage (safeStorage) uses Chromium's stand-in keychain: tests
 // never create or read items in the user's real keychain, and a re-signed test build is never
 // stopped by a keychain prompt. Before ready, as a Chromium switch must be. Never in a packaged
-// edition that is not a test edition (testHarness.ts).
-if (testHarness()) app.commandLine.appendSwitch('use-mock-keychain');
+// edition that is not a test edition (testHarness.ts). Linux has no stand-in keychain, and a
+// test machine (a CI runner, a container) usually runs no keyring, where safeStorage offers no
+// encryption at all: there tests use Electron's in-memory key instead. Registered here, before
+// any other ready handler, so it is in place before anything asks for secure storage.
+if (testHarness()) {
+  app.commandLine.appendSwitch('use-mock-keychain');
+  if (process.platform === 'linux') void app.whenReady().then(() => safeStorage.setUsePlainTextEncryption(true));
+}
 
 /**
  * Developer tools in a packaged app: the edition's choice (design point 11) — an edition with

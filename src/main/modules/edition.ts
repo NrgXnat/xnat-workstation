@@ -42,6 +42,12 @@ export interface EditionConfig {
    * keychain, `ext.testing`). Absent or false, a packaged app ignores it (src/main/testHarness.ts).
    */
   testHarness?: boolean;
+  /**
+   * Browser sign-in providers (issuer URLs, exactly as their discovery documents give them) whose
+   * sign-in responses may come back without `iss` (docs/authentication.md, "The browser flow").
+   * Absent means none: every other provider must include `iss`.
+   */
+  issuersWithoutIss?: string[];
   /** electron-builder's `publish` for this edition (default: none, except the open-source one's). */
   publish?: Record<string, unknown> | Array<Record<string, unknown>>;
 }
@@ -77,8 +83,20 @@ export function validateEdition(raw: unknown): { ok: true; edition: EditionConfi
   if (e.extensions !== undefined && (!Array.isArray(e.extensions) || !e.extensions.every((x) => typeof x === 'string' && x))) errors.push('extensions: a list of paths, when present');
   if (e.devTools !== undefined && typeof e.devTools !== 'boolean') errors.push('devTools: true or false, when present');
   if (e.testHarness !== undefined && typeof e.testHarness !== 'boolean') errors.push('testHarness: true or false, when present');
+  if (e.issuersWithoutIss !== undefined && (!Array.isArray(e.issuersWithoutIss) || !e.issuersWithoutIss.every(isUrl))) {
+    errors.push('issuersWithoutIss: a list of issuer URLs, when present');
+  }
   if (e.publish !== undefined && (typeof e.publish !== 'object' || e.publish === null)) errors.push('publish: an electron-builder publish configuration, when present');
   return errors.length ? { ok: false, errors } : { ok: true, edition: e as unknown as EditionConfig };
+}
+
+function isUrl(value: unknown): boolean {
+  if (typeof value !== 'string' || !value) return false;
+  try {
+    return /^https?:$/.test(new URL(value).protocol);
+  } catch {
+    return false;
+  }
 }
 
 export function readEditionConfig(file: string): EditionConfig {

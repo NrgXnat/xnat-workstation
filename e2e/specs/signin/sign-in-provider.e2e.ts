@@ -39,6 +39,7 @@ test.beforeAll(async () => {
         authorization_endpoint: `${ISSUER}/auth`,
         token_endpoint: `${ISSUER}/token`,
         code_challenge_methods_supported: ['S256'],
+        authorization_response_iss_parameter_supported: true,
       });
     } else res.writeHead(404).end();
   });
@@ -97,7 +98,7 @@ test.describe('sign-in through a provider on another domain', () => {
     expect(await opened(electronApp)).toEqual([]);
   });
 
-  test('Sign in goes to that provider, and the server is not asked about again', async ({ electronApp, page }) => {
+  test('Sign in goes to that provider; a sign-in that does not complete is not remembered', async ({ electronApp, page }) => {
     await replaceSystemBrowser(electronApp);
     await signIn(page);
     await page.getByRole('dialog', { name: `Sign in to ${host(SERVER)} through ${host(ISSUER)}?` })
@@ -109,11 +110,11 @@ test.describe('sign-in through a provider on another domain', () => {
     await page.getByTestId('login-cancel').click();
     await expect(page.getByTestId('login-browser-wait')).toHaveCount(0);
 
+    // The pairing is kept only once a sign-in succeeds (unit-tested in sessionManager.test.ts).
     await signIn(page);
-    await expect(page.getByTestId('login-browser-wait')).toBeVisible();
+    await expect(page.getByRole('dialog', { name: `Sign in to ${host(SERVER)} through ${host(ISSUER)}?` })).toBeVisible();
+    await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
-    await expect.poll(() => opened(electronApp)).toHaveLength(2);
-    await page.getByTestId('login-cancel').click();
-    await expect(page.getByTestId('login-browser-wait')).toHaveCount(0);
+    expect(await opened(electronApp)).toHaveLength(1);
   });
 });

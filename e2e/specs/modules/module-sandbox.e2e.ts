@@ -128,10 +128,15 @@ test('WebRTC fetched back from a same-origin frame reaches nothing either — ST
   const tcp = net.createServer((sock) => { connections.push(1); sock.destroy(); });
   await new Promise<void>((r) => tcp.listen(0, '127.0.0.1', r));
   const tcpPort = (tcp.address() as AddressInfo).port;
+  // Wait for the server to accept the probe, not only for the probe to connect: on macOS the
+  // client's connect callback runs first, and a probe accepted after the reset below was counted
+  // as a TURN connection.
+  const probeAccepted = new Promise<void>((r) => tcp.once('connection', () => r()));
   await new Promise<void>((resolve, reject) => {
     const probe = net.connect(tcpPort, '127.0.0.1', () => { probe.destroy(); resolve(); });
     probe.once('error', reject);
   });
+  await probeAccepted;
   const udp = dgram.createSocket('udp4');
   const datagrams: number[] = [];
   udp.on('message', (m) => datagrams.push(m.length));
@@ -182,10 +187,14 @@ test('a module whose process dies ends the run with the reason — it does not h
   await installDirect(electronApp, buildPackage('crash', manifest('org.e2e.crash'), `
     export async function run(input, api) { api.log('about to crash'); await new Promise(() => {}); }`));
   const pending = run(page, 'org.e2e.crash');
-  // Kill the module's (hidden) process, as an out-of-memory would.
+  // Kill the module's (hidden) process, as an out-of-memory would: the OS kills it outright
+  // (SIGKILL). Not webContents.forcefullyCrashRenderer(): on a Linux CI runner the sandboxed
+  // renderer logged "Crashing because hung" and then stayed alive, so no process ever ended.
   await expect.poll(() => electronApp.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().filter((w) => !w.isVisible() && w.webContents.getURL().startsWith('xnat-module://')).length)).toBe(1);
   await electronApp.evaluate(({ BrowserWindow }) => {
-    for (const w of BrowserWindow.getAllWindows()) if (w.webContents.getURL().startsWith('xnat-module://')) w.webContents.forcefullyCrashRenderer();
+    for (const w of BrowserWindow.getAllWindows()) {
+      if (w.webContents.getURL().startsWith('xnat-module://')) process.kill(w.webContents.getOSProcessId(), 'SIGKILL');
+    }
   });
   const r = await pending;
   expect(r.ok).toBe(false);

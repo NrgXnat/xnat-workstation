@@ -18,6 +18,7 @@
 import { test, expect } from '../../fixtures/electron-app';
 import type { Page } from '@playwright/test';
 import { loadFixture } from '../../helpers/local-fixture';
+import { waitForIdle } from '../../helpers/idle';
 
 interface E2EHooks {
   setActiveUnifiedTool: (toolName: string) => void;
@@ -125,7 +126,7 @@ test('clicking a Measurement (SR) scan reloads its measurements onto the source 
       ),
     [SESSION, SR_SCAN_ID, srScan] as const,
   );
-  await page.waitForTimeout(1_000);
+  await waitForIdle(page);
   expect(await hook<number>(page, 'getMeasurementCount')).toBe(2);
 });
 

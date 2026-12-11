@@ -13,7 +13,7 @@ import { loadFixture } from '../../helpers/local-fixture';
 interface E2EHooks {
   setActiveUnifiedTool: (toolName: string) => void;
   setUnifiedBrushSize: (size: number) => void;
-  installMockXnatTransport: () => void;
+  installMockXnatTransport: (opts?: { autosave?: boolean }) => void;
   flushContainerSave: (id: string) => Promise<void>;
   getTransportEntry: (id: string) => { phase: string; errorKind?: string; versionToken?: string } | null;
   injectTransportConflict: () => void;
@@ -41,7 +41,7 @@ test('signal 27: a save conflict shows a row badge → ConflictDialog → Keep l
   await page.getByRole('button', { name: 'Show segmentation panel' }).click();
   const panel = page.locator('[data-testid="annotations-side-panel"]');
   await expect(panel).toBeVisible({ timeout: 15_000 });
-  await page.evaluate(() => (window as unknown as Win).__XNAT_E2E__.installMockXnatTransport());
+  await page.evaluate(() => (window as unknown as Win).__XNAT_E2E__.installMockXnatTransport({ autosave: true }));
 
   // Create a Segmentation from the header (real create flow) → read its id from the row.
   await panel.getByRole('button', { name: 'New Segmentation (SEG)' }).click();

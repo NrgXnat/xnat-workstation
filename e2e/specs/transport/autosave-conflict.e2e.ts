@@ -12,7 +12,7 @@ interface E2EHooks {
   setActiveUnifiedTool: (toolName: string) => void;
   setUnifiedBrushSize: (size: number) => void;
   createUnifiedLabelmapSegmentation: (label?: string) => Promise<{ segmentationId: string; segmentIndex: number }>;
-  installMockXnatTransport: () => void;
+  installMockXnatTransport: (opts?: { autosave?: boolean }) => void;
   getContainerSaveState: (id: string) => { dirty: boolean; inFlight: boolean };
   flushContainerSave: (id: string) => Promise<void>;
   getTransportEntry: (id: string) => { phase: string; errorKind?: string; versionToken?: string } | null;
@@ -33,7 +33,7 @@ async function brush(page: Page, box: { x: number; y: number; width: number; hei
 async function setup(page: Page): Promise<string> {
   await enterLocalViewer(page);
   await loadLocalDicom(page, ensureFixture('ct-axial-300'), 'panel_0');
-  await page.evaluate(() => (window as unknown as Win).__XNAT_E2E__.installMockXnatTransport());
+  await page.evaluate(() => (window as unknown as Win).__XNAT_E2E__.installMockXnatTransport({ autosave: true }));
   const segId = await page.evaluate(async () =>
     (await (window as unknown as Win).__XNAT_E2E__.createUnifiedLabelmapSegmentation('Autosave SEG')).segmentationId,
   );

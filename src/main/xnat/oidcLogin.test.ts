@@ -65,21 +65,35 @@ describe('buildAuthorizationUrl', () => {
       state: 'S',
       code_challenge: 'C',
       code_challenge_method: 'S256',
+      resource: 'https://xnat.example.org',
     });
   });
 });
 
 describe('readCallback', () => {
-  const expected = { state: 'S', issuer: ISSUER, issRequired: true };
+  const expected = { state: 'S', issuer: ISSUER };
   const params = (p: Record<string, string>) => new URLSearchParams(p);
 
   it('returns the code when state and iss match', () => {
     expect(readCallback(params({ state: 'S', iss: ISSUER, code: 'abc' }), expected)).toBe('abc');
   });
 
-  it('accepts a missing iss only when the provider does not promise one', () => {
+  it('requires iss unless the provider may omit it, and checks one that is present either way', () => {
     expect(() => readCallback(params({ state: 'S', code: 'abc' }), expected)).toThrow('unexpected identity provider');
-    expect(readCallback(params({ state: 'S', code: 'abc' }), { ...expected, issRequired: false })).toBe('abc');
+    expect(() => readCallback(params({ state: 'S', code: 'abc' }), { ...expected, issOptional: false })).toThrow('unexpected identity provider');
+    expect(readCallback(params({ state: 'S', code: 'abc' }), { ...expected, issOptional: true })).toBe('abc');
+    expect(() => readCallback(params({ state: 'S', iss: 'https://idp.attacker.example', code: 'abc' }), { ...expected, issOptional: true }))
+      .toThrow('unexpected identity provider');
+  });
+
+  it.each([
+    ['state twice', `state=S&state=S&iss=${ISSUER}&code=abc`],
+    ['iss twice, the expected one first', `state=S&iss=${ISSUER}&iss=https://idp.attacker.example&code=abc`],
+    ['iss twice, the expected one second', `state=S&iss=https://idp.attacker.example&iss=${ISSUER}&code=abc`],
+    ['code twice', `state=S&iss=${ISSUER}&code=abc&code=def`],
+  ])('refuses %s', (_label, query) => {
+    expect(() => readCallback(new URLSearchParams(query), expected)).toThrow('The sign-in response did not match this request.');
+    expect(() => readCallback(new URLSearchParams(query), { ...expected, issOptional: true })).toThrow('did not match this request');
   });
 
   it.each([
@@ -194,6 +208,7 @@ describe('authorizeInBrowser', () => {
     expect(form.get('client_id')).toBe('xnat-workstation');
     expect(form.get('redirect_uri')).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/callback$/);
     expect(createHash('sha256').update(form.get('code_verifier')!).digest('base64url')).toBe(challenge);
+    expect(form.get('resource')).toBe('https://xnat.example.org');
   });
 
   it('does not follow a redirect from the token endpoint (it would resend the code and verifier)', async () => {
@@ -222,6 +237,21 @@ describe('authorizeInBrowser', () => {
     await expect(authorizeInBrowser(config, { fetch, openExternal })).resolves.toMatchObject({ accessToken: 'A' });
     expect(stray?.status).toBe(400);
     expect(new URLSearchParams(String(fetch.mock.calls[0][1]?.body)).get('code')).toBe('the-code');
+  });
+
+  it('without iss in the callback, fails before the token request, unless the provider may omit it', async () => {
+    const openExternal = async (url: string) => {
+      const auth = new URL(url);
+      void get(`${auth.searchParams.get('redirect_uri')}?state=${auth.searchParams.get('state')}&code=c`);
+    };
+    const fetch = vi.fn(async (_url: string, _init?: RequestInit) =>
+      new Response(JSON.stringify({ access_token: 'A', expires_in: 300 }), { status: 200 }));
+
+    await expect(authorizeInBrowser(config, { fetch, openExternal })).rejects.toThrow('unexpected identity provider');
+    expect(fetch).not.toHaveBeenCalled();
+
+    await expect(authorizeInBrowser(config, { fetch, openExternal, issOptional: true })).resolves.toMatchObject({ accessToken: 'A' });
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 
   it('fails when the provider refuses the code', async () => {

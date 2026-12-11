@@ -1,5 +1,6 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useAnnotationStore } from '../../../stores/annotationStore';
+import { useSegmentationManagerStore } from '../../../stores/segmentationManagerStore';
 import {
   createCornerstoneMockState,
   createCoreModuleMock,
@@ -242,5 +243,25 @@ describe('annotationService', () => {
 
     cs.eventTarget.dispatch(Events.ANNOTATION_SELECTION_CHANGE, { selection: [] });
     expect(useAnnotationStore.getState().selectedUID).toBeNull();
+  });
+  it('marks a Measurement unsaved for an edit, but not for recomputed statistics', () => {
+    useSegmentationManagerStore.setState(useSegmentationManagerStore.getInitialState(), true);
+    const length = {
+      annotationUID: 'ann-length',
+      metadata: { toolName: 'Length' },
+      data: { cachedStats: { target: { length: 12.34, unit: 'mm' } } },
+    };
+    cs.setAnnotations([length]);
+    annotationService.initialize();
+    useAnnotationStore.setState({ srAffiliation: { 'ann-length': 'sr:one' } });
+    const dirty = () => Object.keys(useSegmentationManagerStore.getState().dirtySegIds);
+
+    // A brush stroke elsewhere invalidates every annotation on the scan; the Length then
+    // reports fresh statistics. That is not an edit.
+    cs.eventTarget.dispatch(Events.ANNOTATION_MODIFIED, { annotation: length, changeType: 'StatsUpdated' });
+    expect(dirty()).toEqual([]);
+
+    cs.eventTarget.dispatch(Events.ANNOTATION_MODIFIED, { annotation: length, changeType: 'HandlesUpdated' });
+    expect(dirty()).toEqual(['sr:one']);
   });
 });

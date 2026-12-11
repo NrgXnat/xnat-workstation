@@ -1,0 +1,193 @@
+name: E2E
+
+# The offline E2E suite (Playwright projects smoke + app) on a GPU-less runner: Xvfb for the
+# display, SwiftShader for WebGL2 and WebGPU.
+#
+#   - Pull requests: only the specs the change touches — the same choice `npm run test:changed`
+#     makes locally (scripts/e2e-ci-plan.mjs). A change to the E2E harness itself runs the whole
+#     suite; a docs-only change, or one no spec covers, runs nothing. Up to ten specs take one
+#     runner, more take up to four.
+#   - The whole suite: nightly on main, and by hand (Actions › E2E › Run workflow), on four
+#     runners. Not on every push to main: the pull request already ran what the change touches,
+#     and a full run there repeated ~25 minutes of work per merge.
+#   - Not run here: the sweep (project sweep, ~30 min; release:check runs it), the live specs
+#     (project auth: they need XNAT credentials, which never go to CI), and the specs tagged
+#     @webgpu. Those use Region's grow-cut, which needs a 1.99 GB GPU buffer; SwiftShader's
+#     WebGPU allows 1 GB, so the app rightly turns Region off here. release:check runs them on
+#     a machine with a GPU.
+#
+# See e2e/specs/README.md, "E2E and CI".
+
+on:
+  pull_request:
+  push:
+    branches:
+      - 'codex/**'
+  schedule:
+    - cron: '17 7 * * *' # nightly, 07:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_OPTIONS: --max-old-space-size=6144
+
+jobs:
+  build:
+    name: E2E build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      run: ${{ steps.plan.outputs.mode != 'skip' && steps.specs.outputs.count != '0' }}
+      matrix: ${{ steps.specs.outputs.matrix }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # The same classification as ci.yml: a docs-only change has nothing for E2E to check.
+      - name: Classify changes
+        id: plan
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: node scripts/change-areas.mjs ci ${PR_BASE:+--base "$PR_BASE"}
+
+      - name: Set up Node.js
+        if: steps.plan.outputs.mode != 'skip'
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+
+      # Which specs, on how many runners. The whole suite for the nightly and manual runs, and
+      # for a change the classification above runs everything for (dependencies, the test setup,
+      # the workflows); otherwise the specs the change touches.
+      - name: Choose specs
+        id: specs
+        if: steps.plan.outputs.mode != 'skip'
+        shell: bash
+        env:
+          MODE: ${{ steps.plan.outputs.mode }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ "$MODE" = full ]; then
+            node scripts/e2e-ci-plan.mjs full | tee -a "$GITHUB_OUTPUT"
+          else
+            node scripts/e2e-ci-plan.mjs changed --base "${PR_BASE:-$(git merge-base HEAD origin/main)}" | tee -a "$GITHUB_OUTPUT"
+          fi
+
+      # Electron's binary comes from GitHub's release server during npm ci (its install
+      # script). A 504 there failed whole shards before a test ran; keep it between runs.
+      - name: Cache Electron download
+        if: steps.plan.outputs.mode != 'skip' && steps.specs.outputs.count != '0'
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/electron
+          key: electron-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+
+      - name: Install dependencies
+        if: steps.plan.outputs.mode != 'skip' && steps.specs.outputs.count != '0'
+        # One retry: a download that times out (a 504 from the release server) is not a failure
+        # of the change under test.
+        run: npm ci || (sleep 20 && npm ci)
+
+      - name: Build application
+        if: steps.plan.outputs.mode != 'skip' && steps.specs.outputs.count != '0'
+        run: npm run build
+
+      - name: Upload build
+        if: steps.plan.outputs.mode != 'skip' && steps.specs.outputs.count != '0'
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-dist
+          path: dist/
+          retention-days: 1
+
+  e2e:
+    name: E2E (offline ${{ matrix.shard }}/${{ matrix.of }})
+    needs: build
+    if: needs.build.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.build.outputs.matrix) }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+
+      # Electron's binary comes from GitHub's release server during npm ci (its install
+      # script). A 504 there failed whole shards before a test ran; keep it between runs.
+      - name: Cache Electron download
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/electron
+          key: electron-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+
+      - name: Install dependencies
+        # One retry: a download that times out (a 504 from the release server) is not a failure
+        # of the change under test.
+        run: npm ci || (sleep 20 && npm ci)
+
+      - name: Download build
+        uses: actions/download-artifact@v4
+        with:
+          name: e2e-dist
+          path: dist/
+
+      # dciodvfy validates the exported SEG (transport/seg-export-roundtrip); Xvfb is the display.
+      - name: Install DICOM validator and Xvfb
+        run: |
+          # The runner image lists Microsoft's package source, which nothing here installs from. When it
+          # refuses requests (403, as on 2026-12-11), apt-get update fails the job; drop it first.
+          sudo rm -f /etc/apt/sources.list.d/microsoft*
+          sudo apt-get update -o Acquire::Retries=3
+          sudo apt-get install -y dicom3tools xvfb
+
+      # Ubuntu 24.04 runners forbid unprivileged user namespaces (AppArmor), which Chromium's
+      # sandbox needs when Electron runs from node_modules (its chrome-sandbox is not setuid
+      # there). Without this Electron exits at once: "Process failed to launch!".
+      - name: Allow Chromium's sandbox
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+      # --max-failures=0: report every failure, not just the first (the config stops at one).
+      # The runner's spec files come from the plan (scripts/e2e-ci-plan.mjs), dealt round-robin.
+      - name: Run offline E2E
+        env:
+          DCIODVFY_BIN: /usr/bin/dciodvfy
+          # Software rendering is several times slower than a GPU: the longest specs (region
+          # competition: ~1.8 min on a 4-core machine) would otherwise end at the 2-minute limit.
+          E2E_TEST_TIMEOUT_MS: '300000'
+          E2E_ELECTRON_ARGS: >-
+            --use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader
+            --ignore-gpu-blocklist --enable-unsafe-webgpu --use-webgpu-adapter=swiftshader
+        run: >-
+          xvfb-run -a -s "-screen 0 1920x1080x24"
+          npx playwright test --config playwright.config.ts --project=smoke --project=app
+          --grep-invert @webgpu --max-failures=0 ${{ matrix.files }}
+
+      - name: Upload report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-report-${{ matrix.shard }}
+          path: |
+            e2e/playwright-report/
+            e2e/test-results/
+          retention-days: 7

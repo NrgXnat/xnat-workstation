@@ -29,8 +29,12 @@ export function createPkce(): { verifier: string; challenge: string } {
   return { verifier, challenge };
 }
 
+/**
+ * The authorization URL. Like the token requests, it carries `resource` (RFC 8707): the server URL
+ * the user opened, never a value from the discovery document.
+ */
 export function buildAuthorizationUrl(
-  config: Pick<SignInConfig, 'authorizationEndpoint' | 'clientId' | 'scope'>,
+  config: Pick<SignInConfig, 'authorizationEndpoint' | 'clientId' | 'scope' | 'resource'>,
   params: { redirectUri: string; state: string; challenge: string },
 ): string {
   const url = new URL(config.authorizationEndpoint);
@@ -41,17 +45,26 @@ export function buildAuthorizationUrl(
   url.searchParams.set('state', params.state);
   url.searchParams.set('code_challenge', params.challenge);
   url.searchParams.set('code_challenge_method', 'S256');
+  url.searchParams.set('resource', config.resource);
   return url.toString();
 }
 
-/** Check the callback's state, iss (RFC 9207) and error, and return the authorization code. */
+/**
+ * Check the callback's state, iss (RFC 9207) and error, and return the authorization code. `iss`
+ * must be present and equal the issuer, unless `issOptional` (a provider the edition lists in
+ * `issuersWithoutIss`), when it is checked only if present. A callback that carries `state`, `iss`
+ * or `code` more than once is refused.
+ */
 export function readCallback(
   params: URLSearchParams,
-  expected: { state: string; issuer: string; issRequired: boolean },
+  expected: { state: string; issuer: string; issOptional?: boolean },
 ): string {
+  if (['state', 'iss', 'code'].some((name) => params.getAll(name).length > 1)) {
+    throw new OidcLoginError('The sign-in response did not match this request.');
+  }
   if (params.get('state') !== expected.state) throw new OidcLoginError('The sign-in response did not match this request.');
   const iss = params.get('iss');
-  if (iss !== null ? iss !== expected.issuer : expected.issRequired) {
+  if (iss !== null ? iss !== expected.issuer : !expected.issOptional) {
     throw new OidcLoginError('The sign-in response came from an unexpected identity provider.');
   }
   const error = params.get('error');
@@ -184,12 +197,14 @@ export async function authorizeInBrowser(
     openExternal: (url: string) => Promise<void>;
     signal?: AbortSignal;
     timeoutMs?: number;
+    /** The callback may come back without `iss` (see `readCallback`). */
+    issOptional?: boolean;
   },
 ): Promise<TokenSet> {
   const { verifier, challenge } = createPkce();
   const state = randomBytes(16).toString('base64url');
   const listener = await startLoopbackListener({
-    read: (params) => readCallback(params, { state, issuer: config.issuer, issRequired: config.issRequired }),
+    read: (params) => readCallback(params, { state, issuer: config.issuer, issOptional: deps.issOptional }),
     isOurs: (params) => params.get('state') === state,
     timeoutMs: deps.timeoutMs ?? BROWSER_LOGIN_TIMEOUT_MS,
     signal: deps.signal,
@@ -209,6 +224,7 @@ export async function authorizeInBrowser(
     redirect_uri: listener.redirectUri,
     client_id: config.clientId,
     code_verifier: verifier,
+    resource: config.resource,
   });
   if (!response.ok) throw new OidcLoginError(`The identity provider refused the sign-in (${response.status}).`);
   return parseTokenResponse(await response.json().catch(() => null));

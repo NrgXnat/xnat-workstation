@@ -65,15 +65,18 @@ The document is used only if all of these hold; otherwise the login window opens
 
 The app then fetches `<issuer>/.well-known/openid-configuration` and requires its `issuer` to match exactly and `code_challenge_methods_supported` to include `S256`.
 
+The provider configuration must also advertise `authorization_response_iss_parameter_supported: true` ([RFC 9207](https://www.rfc-editor.org/rfc/rfc9207)), unless the edition lists the issuer in `issuersWithoutIss` ([editions.md](editions.md)). Otherwise the login form says browser sign-in is not available for the server and offers the login window.
+
 ### Confirming the identity provider
 
 The server's document chooses the identity provider, so the app asks the user before it signs in through a provider it has no reason to expect for that server (`checkSignInProvider()` in `src/main/xnat/signInProviders.ts`):
 
-- A server not seen before whose provider is on its own registrable domain (the same Public Suffix List check as above, e.g. `xnat.uni.edu` and `login.uni.edu`) signs in without a question.
+- A server not seen before whose provider is on its own registrable domain (the same Public Suffix List check as above, e.g. `xnat.uni.edu` and `login.uni.edu`) signs in without a question, unless the user has signed in through that provider on another server.
 - A provider on another domain gets a dialog naming both hosts: "Sign in to *server* through *provider*?". Cancel signs in to nothing and shows no error.
+- A server not seen before whose provider the user has signed in through on another server gets the same question, naming that other server, whatever their domains.
 - A server that signed in through one provider and now names another gets a dialog naming the old and the new provider, whatever their domains.
 
-Accepted pairings are kept in `sign-in-providers.json` under the app's user data folder (server URL → issuer; nothing secret). The check runs in `browserLogin()` before any browser flow: main answers `{ success: false, confirmProvider }`, the renderer asks (`confirmSignInProvider()` in `connectionStore.ts`), and signs in again with `confirmedProvider` set to that issuer when the user agrees.
+Pairings are kept in `sign-in-providers.json` under the app's user data folder (server URL → issuer; nothing secret), once a sign-in through that provider succeeds. The check runs in `browserLogin()` before any browser flow: main answers `{ success: false, confirmProvider }`, the renderer asks (`confirmSignInProvider()` in `connectionStore.ts`), and signs in again with `confirmedProvider` set to that issuer when the user agrees.
 
 ### The browser flow
 
@@ -82,10 +85,17 @@ Accepted pairings are kept in `sign-in-providers.json` under the app's user data
 1. Generates a PKCE verifier (32 random bytes, base64url), its S256 challenge, and a random `state`.
 2. Starts an HTTP listener on `127.0.0.1` only, on a random port, and uses `http://127.0.0.1:<port>/callback` as the redirect URI ([RFC 8252](https://www.rfc-editor.org/rfc/rfc8252) section 7.3; the client is registered with `http://127.0.0.1/callback`, and the provider accepts any port). The listener answers one request to `/callback` whose `Host` is that address and whose `state` is this sign-in's, shows a short "Signed in" or "Sign-in failed" page, and closes. A callback with another `state` gets `400` and the listener keeps waiting, so another local process that finds the port cannot end the sign-in. It gives up after 10 minutes, or when the user clicks Cancel in the login form.
 3. Opens the authorization URL with `shell.openExternal`. The login form shows "Continue in your browser" with the identity provider's host.
-4. Checks the callback: `state` must match; `iss` ([RFC 9207](https://www.rfc-editor.org/rfc/rfc9207)) must equal the issuer when present, and must be present when the provider advertises `authorization_response_iss_parameter_supported`; an `error` fails the sign-in.
+4. Checks the callback: `state`, `iss`, and `code` may each appear only once; `state` must match; `iss` ([RFC 9207](https://www.rfc-editor.org/rfc/rfc9207)) must be present and equal the issuer; an `error` fails the sign-in. Only a provider the edition lists in `issuersWithoutIss`, and whose configuration does not advertise `iss`, may leave it out; when it is present, it must still match.
 5. Exchanges the code at the token endpoint with the verifier. Requests to the token and revocation endpoints never follow a redirect (`redirect: 'error'`), which would resend the code and verifier, or the refresh token.
 
+The authorization request, the code exchange, and every refresh carry `resource` ([RFC 8707](https://www.rfc-editor.org/rfc/rfc8707)): the server URL the user typed, normalized as above, never a value from the discovery document. A provider that supports it can issue tokens whose `aud` is that server. A provider that ignores it is unaffected. Revocation requests do not carry it.
+
 If the flow fails (timeout, a refused or mismatched response), the login form shows the error and a **Use the XNAT login window instead** button. Cancel returns to the form with no error.
+
+### Registering the client
+
+- Register the redirect URI exactly as `http://127.0.0.1/callback`, with no wildcard and no query. Any port is allowed for a loopback address.
+- On Keycloak, leave the client's "Exclude Issuer From Authentication Response" setting off. Browser sign-in requires `iss`.
 
 ### First sign-in
 
@@ -110,9 +120,10 @@ Links meant for a person's browser ("open in XNAT") use `xnat_web_url` (`connect
 
 Tokens stay in the main process (`OidcSession`, `src/main/xnat/oidcSession.ts`):
 
+- Every access token, from sign-in or from a refresh (a stored sign-in is restored by a refresh), is checked before it is kept. When it is a JWT whose `aud` names an http(s) URL other than the server URL the user typed, it is not used and the stored refresh token is deleted. At sign-in, the sign-in ends with an error naming both URLs; after a refresh, the session ends as described below. Scheme and host are compared case-insensitively and the path exactly, after dropping the default port and a trailing slash. An `aud` that names no URL (a client ID, `XNAT`) and a token that is not a readable JWT pass the check (`audienceMismatch()` in `oidcSession.ts`). For those tokens, the provider question ([Confirming the identity provider](#confirming-the-identity-provider)) is the only check that the provider belongs to the server. A site gets the audience check by putting its XNAT URL in `aud`.
 - The access token is held in memory and refreshed a minute before it expires, and once on a `401`. At most one refresh is in flight; a `401` for a token another request has already replaced does not refresh again. The renderer's own requests (image loads) get a token refreshed first when it is about to expire, so they are not sent with an expired one after the machine sleeps.
-- The refresh token is kept in `sign-in-tokens.json` under the app's user data folder, encrypted with Electron `safeStorage`, keyed by issuer, client and API URL. Where `safeStorage` has no encryption (or uses the `basic_text` backend on Linux) it is kept in memory only. A stored refresh token lets the next Sign In to the same server connect without opening the browser. When that sign-in then fails, the stored token is revoked only if XNAT or the provider turned it down; a network error or a `5xx` keeps it for the next attempt.
-- When the provider refuses a refresh (`invalid_grant`: the provider's session has ended), the stored token is deleted, the connection is torn down and the renderer is told the session expired, as in cookie mode.
+- The refresh token is kept in `sign-in-tokens.json` under the app's user data folder, encrypted with Electron `safeStorage`, keyed by a JSON array of the issuer, client, API URL, and the server URL the user typed. Entries under any other key (written by earlier versions) are deleted the first time the app opens the file after it starts. Where `safeStorage` has no encryption (or uses the `basic_text` backend on Linux) it is kept in memory only. A stored refresh token lets the next Sign In to the same server connect without opening the browser. When that sign-in then fails, the stored token is revoked only if XNAT or the provider turned it down; a network error or a `5xx` keeps it for the next attempt.
+- When the provider refuses a refresh (`400` or `401`, such as `invalid_grant` when the provider's session has ended), or a refresh returns a token whose `aud` names another server, the stored token is deleted, the connection is torn down, and the renderer is told the session expired, as in cookie mode. This is the same whether the refresh was scheduled, run before a renderer request, or run after a `401`. Requests started after that get no token. A request that already had one when the session ended may still go out with it, to the same server.
 - Sign-out revokes the refresh token at the provider's `revocation_endpoint` and deletes it. A refresh still in flight at sign-out is discarded when it returns, so it cannot store a new refresh token.
 
 There is no keepalive in bearer mode; XNAT holds no session for these requests.
@@ -215,6 +226,16 @@ The same teardown runs whether expiry is detected by the keepalive timer or by a
 1. Stops the keepalive timer.
 2. Clears the webRequest interceptor.
 3. `XnatClient.disconnect()` invalidates the JSESSION on the server (`DELETE /data/JSESSION`) and clears all cookies from the default session's cookie jar. In bearer mode there is no JSESSION; the refresh token is revoked instead.
+
+## Certificates
+
+The app trusts the certificates the operating system trusts, and nothing else: there is no way
+to accept an untrusted certificate. When XNAT's login page is refused for its certificate, the
+login form says so in words (who issued it, its dates, or the address it was issued for), and
+ends with Chromium's error name for whoever has to fix the server, for example
+`(ERR_CERT_AUTHORITY_INVALID)` (`describeLoadFailure()` in `browserLogin.ts`). Discovery
+(`oidcDiscovery.ts`) on such a server fails like any other network error, so the login window is
+tried, and refused, next.
 
 ## Known limitations
 

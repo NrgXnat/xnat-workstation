@@ -60,9 +60,20 @@ jobs:
           node-version: '20'
           cache: npm
 
+      # Electron's binary comes from GitHub's release server during npm ci (its install
+      # script). A 504 there failed whole shards before a test ran; keep it between runs.
+      - name: Cache Electron download
+        if: steps.plan.outputs.mode != 'skip'
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/electron
+          key: electron-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+
       - name: Install dependencies
         if: steps.plan.outputs.mode != 'skip'
-        run: npm ci
+        # One retry: a download that times out (a 504 from the release server) is not a failure
+        # of the change under test.
+        run: npm ci || (sleep 20 && npm ci)
 
       - name: Lint (layering boundaries)
         if: steps.plan.outputs.mode != 'skip'
@@ -85,7 +96,10 @@ jobs:
       - name: Install DICOM validator
         if: steps.plan.outputs.dicom == 'true'
         run: |
-          sudo apt-get update
+          # The runner image lists Microsoft's package source, which nothing here installs from. When it
+          # refuses requests (403, as on 2026-12-11), apt-get update fails the job; drop it first.
+          sudo rm -f /etc/apt/sources.list.d/microsoft*
+          sudo apt-get update -o Acquire::Retries=3
           sudo apt-get install -y dicom3tools
 
       - name: Run test suite

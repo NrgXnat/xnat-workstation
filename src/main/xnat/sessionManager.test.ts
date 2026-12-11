@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { IPC } from '../../shared/ipcChannels';
-import { mkdtempSync } from 'fs';
+import { mkdtempSync, readFileSync } from 'fs';
 import { tmpdir } from 'os';
 import * as path from 'path';
 
@@ -60,8 +60,13 @@ const mocks = vi.hoisted(() => {
     fetch: vi.fn(async () => new Response('', { status: 200 })),
     usernameResponses,
     keychain,
+    edition: null as { issuersWithoutIss?: string[] } | null,
   };
 });
+
+vi.mock('../ipc/moduleHandlers', () => ({
+  currentEdition: () => mocks.edition,
+}));
 
 vi.mock('./oidcDiscovery', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./oidcDiscovery')>()),
@@ -543,6 +548,77 @@ describe('sessionManager browser sign-in', () => {
     expect(sessionManager.isConnected()).toBe(false);
   });
 
+  it('does not sign in through a provider that does not advertise iss, unless the edition lists it', async () => {
+    mocks.discoverSignIn.mockResolvedValue({ ...config, issRequired: false });
+    vi.resetModules();
+    const sessionManager = await import('./sessionManager');
+
+    expect(await sessionManager.browserLogin('https://xnat.example.org')).toEqual({
+      success: false,
+      error: 'Browser sign-in is not available for this server: its sign-in provider, idp.example.org, does not identify itself in its sign-in responses.',
+      canUseLoginWindow: true,
+    });
+    expect(mocks.authorizeInBrowser).not.toHaveBeenCalled();
+
+    mocks.edition = { issuersWithoutIss: [config.issuer] };
+    try {
+      expect((await sessionManager.browserLogin('https://xnat.example.org')).success).toBe(true);
+      expect(mocks.authorizeInBrowser).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ issOptional: true }));
+      await sessionManager.logout();
+
+      // A provider that advertises iss must send it, listed or not.
+      mocks.discoverSignIn.mockResolvedValue(config);
+      expect((await sessionManager.browserLogin('https://xnat.example.org')).success).toBe(true);
+      expect(mocks.authorizeInBrowser).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ issOptional: false }));
+    } finally {
+      mocks.edition = null;
+    }
+  });
+
+  it('refuses a token issued for another server before sending it to XNAT', async () => {
+    const part = (o: unknown) => Buffer.from(JSON.stringify(o)).toString('base64url');
+    const accessToken = `${part({ alg: 'RS256' })}.${part({ aud: 'https://xnat.other.example' })}.c2ln`;
+    mocks.authorizeInBrowser.mockResolvedValue({ accessToken, refreshToken: 'RT1', expiresIn: 300 });
+    vi.resetModules();
+    const sessionManager = await import('./sessionManager');
+
+    expect(await sessionManager.browserLogin('https://xnat.example.org')).toEqual({
+      success: false,
+      error: 'The identity provider issued this sign-in for https://xnat.other.example, not https://xnat.example.org. XNAT Workstation did not use it.',
+      canUseLoginWindow: true,
+    });
+    expect(mocks.clientInstances).toHaveLength(0);
+    expect(sessionManager.isConnected()).toBe(false);
+  });
+
+  it('remembers the provider only after a successful sign-in, and asks before a new server uses it', async () => {
+    const { OidcLoginError } = await import('./oidcLogin');
+    const providers = () => {
+      try {
+        return JSON.parse(readFileSync(path.join(mocks.keychain.userData, 'sign-in-providers.json'), 'utf8'));
+      } catch {
+        return {};
+      }
+    };
+    const sameDomain = { ...config, resource: 'https://xnat.idp.example.org', issuer: 'https://login.idp.example.org' };
+    mocks.discoverSignIn.mockResolvedValue(sameDomain);
+    mocks.authorizeInBrowser.mockRejectedValueOnce(new OidcLoginError('Sign-in timed out.'));
+    vi.resetModules();
+    const sessionManager = await import('./sessionManager');
+
+    expect((await sessionManager.browserLogin('https://xnat.idp.example.org')).success).toBe(false);
+    expect(providers()).toEqual({});
+    expect((await sessionManager.browserLogin('https://xnat.idp.example.org')).success).toBe(true);
+    expect(providers()).toEqual({ 'https://xnat.idp.example.org': 'https://login.idp.example.org' });
+    await sessionManager.logout();
+
+    mocks.discoverSignIn.mockResolvedValue({ ...sameDomain, resource: 'https://xnat2.idp.example.org' });
+    expect(await sessionManager.browserLogin('https://xnat2.idp.example.org')).toMatchObject({
+      success: false,
+      confirmProvider: { serverHost: 'xnat2.idp.example.org', providerHost: 'login.idp.example.org', otherServerHost: 'xnat.idp.example.org' },
+    });
+  });
+
   it('cancels a browser sign-in that is waiting', async () => {
     mocks.authorizeInBrowser.mockImplementation(async (_config: unknown, deps: { signal: AbortSignal }) => {
       const { OidcLoginError } = await import('./oidcLogin');
@@ -618,6 +694,97 @@ describe('sessionManager browser sign-in', () => {
       expect(mocks.authorizeInBrowser).toHaveBeenCalledTimes(1);
     });
 
+    it('keeps a separate stored sign-in for each server URL with the same provider, client, and API URL', async () => {
+      const { readFileSync } = await import('fs');
+      const path = await import('path');
+      const WEB = 'https://xnat-web.example.org';
+      // The token endpoint answers a refresh with the refresh token it was sent.
+      mocks.fetch.mockImplementation(async (url: string, init?: RequestInit) => {
+        if (url !== config.tokenEndpoint) return new Response('', { status: 200 });
+        const rt = new URLSearchParams(String(init?.body)).get('refresh_token');
+        return new Response(JSON.stringify({ access_token: `AT-${rt}`, refresh_token: rt, expires_in: 300 }), { status: 200 });
+      });
+      const refreshes = () => mocks.fetch.mock.calls
+        .filter(([url]) => url === config.tokenEndpoint)
+        .map(([, init]) => Object.fromEntries(['refresh_token', 'resource'].map((k) => [k, new URLSearchParams(String((init as RequestInit).body)).get(k)])));
+      const restart = async () => { vi.resetModules(); return import('./sessionManager'); };
+
+      // A second URL for the same XNAT: same issuer, client and API URL. It signs in through the browser.
+      mocks.discoverSignIn.mockResolvedValue({ ...config, resource: WEB });
+      mocks.authorizeInBrowser.mockResolvedValue({ accessToken: 'AT-web', refreshToken: 'RT-web', expiresIn: 300 });
+      await expect((await restart()).browserLogin(WEB, { confirmedProvider: config.issuer })).resolves.toMatchObject({ success: true });
+      expect(mocks.authorizeInBrowser).toHaveBeenCalledTimes(2);
+      expect(refreshes()).toEqual([]);
+
+      const stored = JSON.parse(readFileSync(path.join(mocks.keychain.userData, 'sign-in-tokens.json'), 'utf8'));
+      expect(Object.keys(stored).sort()).toEqual([
+        JSON.stringify([config.issuer, config.clientId, config.apiUrl, config.resource]),
+        JSON.stringify([config.issuer, config.clientId, config.apiUrl, WEB]),
+      ].sort());
+
+      // Each restores its own.
+      mocks.discoverSignIn.mockResolvedValue(config);
+      await expect((await restart()).browserLogin(config.resource)).resolves.toMatchObject({ success: true });
+      mocks.discoverSignIn.mockResolvedValue({ ...config, resource: WEB });
+      await expect((await restart()).browserLogin(WEB)).resolves.toMatchObject({ success: true });
+      expect(mocks.authorizeInBrowser).toHaveBeenCalledTimes(2);
+      expect(refreshes()).toEqual([
+        { refresh_token: 'RT1', resource: config.resource },
+        { refresh_token: 'RT-web', resource: WEB },
+      ]);
+    });
+
+    /** The token endpoint answers a refresh with the refresh token it was sent. */
+    const echoRefreshTokens = () => mocks.fetch.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url !== config.tokenEndpoint) return new Response('', { status: 200 });
+      const rt = new URLSearchParams(String(init?.body)).get('refresh_token');
+      return new Response(JSON.stringify({ access_token: `AT-${rt}`, refresh_token: rt, expires_in: 300 }), { status: 200 });
+    });
+    const refreshTokensSent = () => mocks.fetch.mock.calls
+      .filter(([url]) => url === config.tokenEndpoint)
+      .map(([, init]) => new URLSearchParams(String((init as RequestInit).body)).get('refresh_token'));
+    const restart = async () => { vi.resetModules(); return import('./sessionManager'); };
+
+    it('keeps separate stored sign-ins for an issuer and client ID that split the same text differently', async () => {
+      echoRefreshTokens();
+      const first = { ...config, issuer: 'https://idp.example.org/realms/r', clientId: 'blue app' };
+      const second = { ...config, issuer: 'https://idp.example.org/realms/r blue', clientId: 'app' };
+      const signIn = async (c: typeof config, refreshToken: string) => {
+        mocks.discoverSignIn.mockResolvedValue(c);
+        mocks.authorizeInBrowser.mockResolvedValue({ accessToken: `AT-${refreshToken}`, refreshToken, expiresIn: 300 });
+        await expect((await restart()).browserLogin(config.resource, { confirmedProvider: c.issuer })).resolves.toMatchObject({ success: true });
+      };
+
+      await signIn(first, 'RT-first');
+      await signIn(second, 'RT-second');
+      expect(mocks.authorizeInBrowser).toHaveBeenCalledTimes(3); // the first sign-in, then each of these
+      expect(refreshTokensSent()).toEqual([]);
+
+      await signIn(first, 'unused');
+      await signIn(second, 'unused');
+      expect(mocks.authorizeInBrowser).toHaveBeenCalledTimes(3);
+      expect(refreshTokensSent()).toEqual(['RT-first', 'RT-second']);
+    });
+
+    it('deletes stored sign-ins under an older key format the first time the store is opened', async () => {
+      const { readFileSync, writeFileSync } = await import('fs');
+      const path = await import('path');
+      const file = path.join(mocks.keychain.userData, 'sign-in-tokens.json');
+      const encrypted = (token: string) => Buffer.from(`enc:${token}`).toString('base64');
+      const current = JSON.stringify([config.issuer, config.clientId, config.apiUrl, config.resource]);
+      writeFileSync(file, JSON.stringify({
+        [`${config.issuer} ${config.clientId} ${config.apiUrl}`]: encrypted('RT-old'),
+        [current]: encrypted('RT-current'),
+      }));
+      echoRefreshTokens();
+
+      await expect((await restart()).browserLogin(config.resource)).resolves.toMatchObject({ success: true });
+
+      expect(mocks.authorizeInBrowser).toHaveBeenCalledTimes(1); // the first sign-in only
+      expect(refreshTokensSent()).toEqual(['RT-current']);
+      expect(Object.keys(JSON.parse(readFileSync(file, 'utf8')))).toEqual([current]);
+    });
+
     it('revokes it when XNAT turns the restored sign-in down', async () => {
       mocks.usernameResponses.push(new mocks.XnatAuthError('401 Unauthorized'));
       vi.resetModules();
@@ -628,6 +795,25 @@ describe('sessionManager browser sign-in', () => {
       expect(result).toMatchObject({ success: false, error: 'XNAT did not accept the sign-in.' });
       expect(revoked()).toBe(true);
     });
+  });
+
+  it('when a renderer request\'s refresh is refused: disconnects, tells the renderer, and sends that request with no token', async () => {
+    vi.resetModules();
+    const sessionManager = await import('./sessionManager');
+    await sessionManager.browserLogin('https://xnat.example.org');
+    const beforeSendHandler = mocks.onBeforeSendHeaders.mock.calls[0][1];
+    vi.setSystemTime(Date.now() + 10 * 60 * 1000);
+    mocks.fetch.mockResolvedValueOnce(new Response('{"error":"invalid_grant"}', { status: 400 }));
+
+    const cb = vi.fn();
+    beforeSendHandler({ url: 'https://xnat-api.example.org/data/files/1.dcm', requestHeaders: { Accept: '*/*' } }, cb);
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(cb).toHaveBeenCalledWith({ requestHeaders: { Accept: '*/*' } });
+    expect(sessionManager.isConnected()).toBe(false);
+    for (const win of mocks.windows) {
+      expect(win.webContents.send).toHaveBeenCalledWith(IPC.XNAT_SESSION_EXPIRED);
+    }
   });
 
   it('disconnects when a scheduled refresh finds the session over', async () => {

@@ -33,6 +33,7 @@ import { annotationService } from '../cornerstone/annotationService';
 import { createMockXnatApi, type MockXnatApi } from '../cornerstone/mockXnatApi';
 import { createXnatTransportService } from '../cornerstone/transportService';
 import { discardLocalAndReload } from '../cornerstone/xnatAutosaveWiring';
+import { pendingWork, waitForIdle } from './pendingWork';
 import type { TransportSaver } from '../cornerstone/transportSaver';
 import { useTransportStore } from '../../stores/transportStore';
 import * as contourRep from '../cornerstone/contourRepresentation';
@@ -110,8 +111,17 @@ declare global {
       getViewportType: (panelId: string) => string | null;
       /** Viewport ids a segmentation is currently attached to (FoR-eligibility outcome). */
       getSegmentationViewportIds: (segmentationId: string) => string[];
-      /** Transport (mocked-XNAT) harness: wire the saveQueue to an in-memory mock + enable autosave. */
-      installMockXnatTransport: () => void;
+      /** Transport (mocked-XNAT) harness: wire the saveQueue to an in-memory mock. Autosave is OFF unless `autosave: true`. */
+      /** Save through a mock XNAT. Autosave is OFF unless `autosave: true`: its timer saves
+       *  on its own schedule, and a spec racing it fails on a slow (software-rendered) runner.
+       *  Only specs that test autosave itself, or save through its queue, opt in. */
+      installMockXnatTransport: (opts?: { autosave?: boolean }) => void;
+      /**
+       * Autosave to XNAT, on its own (installMockXnatTransport leaves it off unless asked). Autosave
+       * clears an unsaved mark a few seconds after the edit, so on a slow runner the mark is gone
+       * before a spec looks, and a wrong one can vanish unseen.
+       */
+      setXnatAutosaveEnabled: (enabled: boolean) => void;
       /** Read a container's transportStore entry (phase/errorKind/versionToken) or null. */
       getTransportEntry: (containerId: string) => { phase: string; errorKind?: string; versionToken?: string } | null;
       /** Inject a save conflict: bump the mock server's version so the next save is stale (H5). */
@@ -190,6 +200,10 @@ declare global {
       scrollActiveViewport: (delta: number) => void;
       /** Whether a unified viewport has a cached source volume (ready for a derived labelmap). */
       isUnifiedVolumeReady: () => boolean;
+      /** What is still in progress (renders, loads, compute, saves) — empty when idle (lib/e2e/pendingWork). */
+      getPendingWork: () => string[];
+      /** Resolve once nothing has been pending for a few frames (e2e/helpers/idle.ts). */
+      waitForIdle: (opts?: { timeoutMs?: number; quietFrames?: number }) => Promise<{ idle: boolean; pending: string[]; ms: number }>;
       /** Cornerstone tools still bound to the primary button (should always be exactly 1). */
       toolsBoundToPrimary: () => string[];
       /** Remove all segmentations (test isolation in the worker-scoped app). */
@@ -724,7 +738,7 @@ export function installRendererE2eHooks(): void {
     getSegmentationViewportIds: (segmentationId: string) =>
       segmentationService.getViewportIdsForSegmentation(segmentationId) ?? [],
 
-    installMockXnatTransport: () => {
+    installMockXnatTransport: (opts?: { autosave?: boolean }) => {
       _mockXnat = createMockXnatApi();
       _transportSvc = createXnatTransportService({
         api: _mockXnat,
@@ -747,7 +761,7 @@ export function installRendererE2eHooks(): void {
         kindOf: (id: string) => segmentationService.getPreferredDicomType(id),
       });
       segmentationService.setSaveTransport(_transportSvc.saveContainer);
-      segmentationService.setXnatAutosaveEnabled(true);
+      segmentationService.setXnatAutosaveEnabled(opts?.autosave ?? false);
       // H7 keep-local = re-base onto the server version then re-save (local wins);
       // discard-local = the production reload (download via the scan API seam).
       segmentationService.setConflictResolver(async (containerId: string, resolution) => {
@@ -761,6 +775,7 @@ export function installRendererE2eHooks(): void {
         await discardLocalAndReload(_transportSvc, containerId, (t) => api?.getVersion(t) ?? Promise.resolve(null));
       });
     },
+    setXnatAutosaveEnabled: (enabled: boolean) => segmentationService.setXnatAutosaveEnabled(enabled),
     getTransportEntry: (containerId: string) => {
       const e = useTransportStore.getState().entries[containerId];
       return e ? { phase: e.phase, errorKind: e.errorKind, versionToken: e.versionToken } : null;
@@ -825,6 +840,8 @@ export function installRendererE2eHooks(): void {
     scrollActiveViewport: (delta: number) =>
       viewportService.scroll(useViewerStore.getState().activeViewportId, delta),
     toolsBoundToPrimary: () => unifiedToolService.toolsBoundToPrimary(),
+    getPendingWork: () => pendingWork(),
+    waitForIdle: (opts?: { timeoutMs?: number; quietFrames?: number }) => waitForIdle(opts),
     isUnifiedVolumeReady: () => {
       for (const vp of unifiedToolService.getViewportIds()) {
         const ee = getEnabledElementByViewportId(vp) as

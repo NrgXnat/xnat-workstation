@@ -14,6 +14,7 @@
 import { test, expect } from '../../fixtures/electron-app';
 import type { Page } from '@playwright/test';
 import { ensureFixture, enterLocalViewer } from '../../helpers/local-fixture';
+import { waitForIdle } from '../../helpers/idle';
 
 interface E2EHooks {
   setLayoutPreset: (preset: 'single' | 'mpr-2x2') => void;
@@ -82,7 +83,7 @@ test('rapid layout swaps lose no structures + keep one dirty flag (flag on)', as
   await expect.poll(() => volumeReady(page), { timeout: 30_000 }).toBe(true);
   await resetSegs(page);
   const sagCanvas = page.locator('[data-testid="unified-viewport-element:panel_1"] canvas');
-  await page.waitForTimeout(500);
+  await waitForIdle(page);
   const sagClean = await sagCanvas.screenshot();
 
   // Create + paint the segmentation while in SINGLE — so only panel_0 ever has
