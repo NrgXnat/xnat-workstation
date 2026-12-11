@@ -1,5 +1,5 @@
 /**
- * docs/annotation-tool-reference.md's tool tables are generated from the tool catalog,
+ * The user guide's tool reference (docs/user-guide/15-tool-reference.md): its tables are generated from the tool catalog,
  * so the reference cannot drift from the app again (it once listed the pre-family
  * Segmentation tools for weeks after they were merged into families).
  *
@@ -13,7 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { SEG_FAMILIES, SEG_OPERATIONS, TOOL_LABELS_BEFORE_FAMILIES, toolsForKind, type ToolControl, type ToolDef } from '../toolCatalog';
 
-const DOC = path.resolve(__dirname, '../../../../../docs/annotation-tool-reference.md');
+const DOC = path.resolve(__dirname, '../../../../../docs/user-guide/15-tool-reference.md');
 const START = '<!-- generated:start -->';
 const END = '<!-- generated:end -->';
 
@@ -90,7 +90,7 @@ function generatedBlock(doc: string): { before: string; body: string; after: str
   return { before: doc.slice(0, s + START.length), body: doc.slice(s + START.length, e).trim(), after: doc.slice(e) };
 }
 
-describe('docs/annotation-tool-reference.md', () => {
+describe('docs/user-guide/15-tool-reference.md', () => {
   it('lists every operation group the catalog uses', () => {
     for (const o of SEG_OPERATIONS) expect(OPERATION_GROUPS as readonly string[]).toContain(o.group);
   });

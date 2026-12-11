@@ -56,6 +56,7 @@ const chapters: Array<[string, string]> = [
   ['12-settings', '12. Settings'],
   ['13-keyboard-shortcuts', '13. Keyboard shortcuts'],
   ['14-troubleshooting', '14. Troubleshooting and FAQ'],
+  ['15-tool-reference', '15. Tool reference'],
 ];
 
 export default defineConfig({

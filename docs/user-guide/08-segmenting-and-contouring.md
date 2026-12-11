@@ -87,8 +87,8 @@ While drawing:
 Trace, Cleanup, Seeded segmentation, Region competition and modules to that area. Click it
 again to clear it.
 
-For every tool's tooltip and every option, see the
-[annotation tool reference](../annotation-tool-reference.md).
+For every tool's tooltip and every option, see the [tool reference](15-tool-reference.md)
+(chapter 15).
 
 ### Structure tools
 
