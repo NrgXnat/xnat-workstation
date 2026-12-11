@@ -125,7 +125,8 @@ test('E6 · keys: N / ⇧N run the extension\'s commands; they are listed, remap
   const action = settings.getByRole('combobox').first();
   await expect(action.locator('option', { hasText: 'Session notes: Next note' })).toHaveCount(1);
   await action.selectOption({ label: 'Faulty: Grab W' });
-  await expect(settings.getByTestId('hotkey-extension-clash')).toContainText('Asked for w');
+  // macOS shows a key the Mac way, in capitals (W); elsewhere it is shown as typed (w).
+  await expect(settings.getByTestId('hotkey-extension-clash')).toContainText(/Asked for w\b/i);
   await action.selectOption({ label: 'Session notes: Next note' });
   await settings.getByPlaceholder('e.g. w, Escape, Space').fill('j');
   await settings.getByRole('button', { name: 'Set Override' }).click();
